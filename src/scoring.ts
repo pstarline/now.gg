@@ -24,9 +24,10 @@ export const GRADE_LABEL: Record<Grade, string> = {
   miss: 'Way off',
 };
 
-export function gradeFor(errorPct: number): Grade {
-  if (errorPct <= GRADE_LIMITS.perfect) return 'perfect';
-  if (errorPct <= GRADE_LIMITS.great) return 'great';
-  if (errorPct <= GRADE_LIMITS.ok) return 'ok';
+/** `leniency` widens (>1) or tightens (<1) every limit; it comes from the customer's mood. */
+export function gradeFor(errorPct: number, leniency = 1): Grade {
+  if (errorPct <= GRADE_LIMITS.perfect * leniency) return 'perfect';
+  if (errorPct <= GRADE_LIMITS.great * leniency) return 'great';
+  if (errorPct <= GRADE_LIMITS.ok * leniency) return 'ok';
   return 'miss';
 }

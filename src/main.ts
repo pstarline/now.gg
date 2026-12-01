@@ -1,12 +1,24 @@
 // Shop flow: home -> customer orders at the counter -> kitchen (pick, cut, weigh) -> serve -> ... -> closing summary -> upgrades.
 
-import { customerAvatar, customerGroup, moodForSatisfaction, orderLine, reactionLine, type Mood } from './customer';
+import {
+  arrivalMood,
+  customerAvatar,
+  customerGroup,
+  moodForSatisfaction,
+  orderLine,
+  reactionLine,
+  TEMPER_FACE,
+  TEMPER_LABEL,
+  temperFor,
+  type Mood,
+} from './customer';
 import { Cutter, GRADE_COLOR } from './cutter';
 import {
   buy,
   customersToday,
   dayDone,
   earnedToday,
+  overallGrade,
   newGame,
   nextDay,
   owns,
@@ -25,7 +37,7 @@ import type { IngredientDef } from './ingredients';
 import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
-import { GRADE_EMOJI, GRADE_LABEL } from './scoring';
+import { GRADE_EMOJI, GRADE_LABEL, type Grade } from './scoring';
 import { isMuted, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
@@ -77,15 +89,44 @@ function updateHud(bumpMoney = false): void {
 
 // ---------- counter ----------
 
-function renderScene(mood?: Mood, arriving = false): void {
-  const visit = currentVisit();
+function renderScene(mood?: Mood, arriving = false, visit: Visit | undefined = currentVisit()): void {
   $('scene').innerHTML = sceneSvg({
     customer: mood && visit ? customerGroup(visit.customer, mood) : undefined,
     arriving,
     plants: owns(state, 'plants'),
     tipjar: owns(state, 'tipjar'),
     neon: owns(state, 'neon'),
+    dog: owns(state, 'dog'),
+    art: owns(state, 'art'),
+    records: owns(state, 'records'),
   });
+}
+
+// ---------- happiness gauge ----------
+
+const GRADING_HINT = { grumpy: 'strict grading · big tips', soso: 'normal grading', cheerful: 'easygoing', delighted: 'very easygoing' };
+
+function gaugeHtml(happiness: number, hint = false): string {
+  const t = temperFor(happiness);
+  return `<span class="gauge-face">${TEMPER_FACE[t]}</span>
+    <span class="gauge-track"><span class="gauge-fill" style="width:${happiness}%;background:${gaugeColor(happiness)}"></span></span>
+    <span class="gauge-label">${TEMPER_LABEL[t]}${hint ? ` · ${GRADING_HINT[t]}` : ''}</span>`;
+}
+
+const gaugeColor = (h: number) => `hsl(${Math.round(h * 1.15)}, 72%, 48%)`;
+
+/** Slide the gauge to a new value (the CSS transition does the animation). */
+function moveGauge(el: HTMLElement, happiness: number): void {
+  const t = temperFor(happiness);
+  const fill = el.querySelector<HTMLElement>('.gauge-fill');
+  if (fill) {
+    fill.style.width = `${happiness}%`;
+    fill.style.background = gaugeColor(happiness);
+  }
+  const face = el.querySelector('.gauge-face');
+  if (face) face.textContent = TEMPER_FACE[t];
+  const label = el.querySelector('.gauge-label');
+  if (label) label.textContent = TEMPER_LABEL[t];
 }
 
 function hideCounterUi(): void {
@@ -113,10 +154,11 @@ function arrive(): void {
   const visit = currentVisit();
   show('counter');
   hideCounterUi();
-  renderScene('neutral', true);
+  renderScene(arrivalMood(visit.happiness), true);
   play('doorbell');
   $('bubble-name').textContent = visit.customer.name;
-  $('bubble-text').textContent = orderLine(visit.items, state.seed + state.day, visitIndex());
+  $('bubble-gauge').innerHTML = gaugeHtml(visit.happiness, true);
+  $('bubble-text').textContent = orderLine(visit.items, state.seed + state.day, visitIndex(), visit.happiness);
   $('bubble-sub').textContent = visit.items.map((it) => `${it.def.emoji} ${ticketLabel(it)}`).join('  ·  ');
   window.setTimeout(() => {
     $('bubble').hidden = false;
@@ -150,9 +192,10 @@ function renderTicket(): void {
     .join('');
   const board = onBoard && !prepared[onBoard.itemIndex] ? `<div class="ticket-board">On board: whole ${onBoard.def.name.toLowerCase()}, ${onBoard.item.total}g</div>` : '';
   $('ticket').innerHTML = `
-    <div class="avatar">${customerAvatar(visit.customer, 'neutral')}</div>
+    <div class="avatar">${customerAvatar(visit.customer, arrivalMood(visit.happiness))}</div>
     <div class="ticket-text">
       <div class="ticket-who">${visit.customer.name}'s order</div>
+      <div class="gauge small">${gaugeHtml(visit.happiness, true)}</div>
       <ul class="ticket-items">${rows}</ul>
       ${board}
     </div>`;
@@ -214,15 +257,14 @@ cutter.onWeighed = (grams) => {
   play('beep');
   if (!onBoard) return;
   const visit = currentVisit();
-  prepared[onBoard.itemIndex] = scoreItem(state, visit.items[onBoard.itemIndex], onBoard.def, onBoard.item.total, grams);
+  prepared[onBoard.itemIndex] = scoreItem(state, visit.items[onBoard.itemIndex], onBoard.def, onBoard.item.total, grams, visit.happiness);
   const btn = $('serve-btn');
   btn.textContent = nextUnfinished() >= 0 ? 'Next item →' : 'Serve →';
   btn.hidden = false;
   renderTicket();
 };
 
-const reactionSfx = (satisfaction: number): Sfx =>
-  satisfaction >= 95 ? 'perfect' : satisfaction >= 80 ? 'great' : satisfaction >= 50 ? 'ok' : 'bad';
+const REACTION_SFX: Record<Grade, Sfx> = { perfect: 'perfect', great: 'great', ok: 'ok', miss: 'bad' };
 
 $('serve-btn').addEventListener('click', () => {
   if (!onBoard || !prepared[onBoard.itemIndex]) return;
@@ -234,23 +276,23 @@ $('serve-btn').addEventListener('click', () => {
   }
   const visit = currentVisit();
   const index = visitIndex();
-  const r = serve(state, prepared as ServedItem[]);
+  const r = serve(state, prepared as ServedItem[], visit.happiness);
   persist();
   if (r.paid + r.tip > 0) play('coin');
-  window.setTimeout(() => play(reactionSfx(r.satisfaction)), r.paid + r.tip > 0 ? 380 : 0);
+  const grade = overallGrade(r.items);
+  const wrongPick = r.items.some((it) => it.wrongItem);
+  window.setTimeout(() => play(wrongPick ? 'bad' : REACTION_SFX[grade]), r.paid + r.tip > 0 ? 380 : 0);
 
   show('counter');
   hideCounterUi();
   // the customer who was just served stays at the counter to react
-  $('scene').innerHTML = sceneSvg({
-    customer: customerGroup(visit.customer, moodForSatisfaction(r.satisfaction)),
-    plants: owns(state, 'plants'),
-    tipjar: owns(state, 'tipjar'),
-    neon: owns(state, 'neon'),
-  });
+  renderScene(moodForSatisfaction(r.satisfaction), false, visit);
   const wrong = r.items.find((it) => it.wrongItem);
   $('bubble-name').textContent = visit.customer.name;
-  $('bubble-text').textContent = reactionLine(r.satisfaction, wrong ? wrong.ingredient : null, state.seed + state.day, index);
+  const gauge = $('bubble-gauge');
+  gauge.innerHTML = gaugeHtml(r.start);
+  window.setTimeout(() => moveGauge(gauge, r.satisfaction), 350);
+  $('bubble-text').textContent = reactionLine(grade, wrong ? wrong.ingredient : null, state.seed + state.day, index, r.start);
   $('bubble-sub').innerHTML = r.items.length === 1 ? singleResult(r.items[0]) : r.items.map(itemResult).join('');
   $('bubble').hidden = false;
 

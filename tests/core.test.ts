@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buy, customersToday, migrate, newGame, nextDay, scoreItem, serve, todaysVisits, unlockedIngredients, STARTER_INGREDIENTS, type GameState } from '../src/game';
+import { buy, customersToday, leniencyFor, overallGrade, migrate, newGame, nextDay, priceFor, scoreItem, serve, tipMultiplierFor, todaysVisits, unlockedIngredients, STARTER_INGREDIENTS, type GameState } from '../src/game';
 import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type Pt } from '../src/geometry';
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
@@ -136,26 +136,85 @@ describe('shop progress', () => {
     }
   });
 
-  it('pays and tips per item and averages satisfaction', () => {
+  it('pays and tips per item, and perfect cuts make the customer happier', () => {
     const s = fresh();
     const visit = todaysVisits(s)[0];
-    const items = visit.items.map((it) => scoreItem(s, it, it.def, it.total, it.target));
-    const r = serve(s, items);
+    const items = visit.items.map((it) => scoreItem(s, it, it.def, it.total, it.target, visit.happiness));
+    const r = serve(s, items, visit.happiness);
     expect(items.every((it) => it.grade === 'perfect')).toBe(true);
     expect(r.paid).toBe(items.reduce((sum, it) => sum + it.paid, 0));
     expect(r.tip).toBeGreaterThan(0);
     expect(s.money).toBe(r.paid + r.tip);
-    expect(s.ratings).toEqual([100]);
+    expect(r.satisfaction).toBe(Math.min(100, visit.happiness + 25));
+    expect(s.ratings).toEqual([r.satisfaction]);
+  });
+
+  it('sums up a multi-item order with one grade', () => {
+    const s = fresh();
+    const item = todaysVisits(s)[0].items[0];
+    const perfect = scoreItem(s, item, item.def, item.total, item.target, 60);
+    const miss = scoreItem(s, item, item.def, item.total, item.target + item.total * 0.5, 60);
+    expect(overallGrade([perfect])).toBe('perfect');
+    expect(overallGrade([perfect, miss])).toBe('ok');
+    expect(overallGrade([miss])).toBe('miss');
+  });
+
+  it('customers arrive in different moods', () => {
+    const moods = new Set<string>();
+    for (let k = 0; k < 10; k++) {
+      for (const v of todaysVisits(newGame(`m-${k}`))) {
+        expect(v.happiness).toBeGreaterThanOrEqual(5);
+        expect(v.happiness).toBeLessThanOrEqual(100);
+        moods.add(v.happiness < 35 ? 'grumpy' : v.happiness < 70 ? 'mid' : 'happy');
+      }
+    }
+    expect(moods).toEqual(new Set(['grumpy', 'mid', 'happy']));
+  });
+
+  it('grumpy customers grade strictly but tip more; happy ones are lenient', () => {
+    expect(leniencyFor(20)).toBeLessThan(1);
+    expect(leniencyFor(90)).toBeGreaterThan(1);
+    expect(tipMultiplierFor(20)).toBeGreaterThan(tipMultiplierFor(90));
+    const s = fresh();
+    const item = todaysVisits(s)[0].items[0];
+    // 4% off: great for a happy customer, only ok for a grumpy one
+    const grams = item.target + item.total * 0.04;
+    expect(scoreItem(s, item, item.def, item.total, grams, 90).grade).toBe('great');
+    expect(scoreItem(s, item, item.def, item.total, grams, 15).grade).toBe('ok');
+    // 1.3% off: perfect only when the customer is happy
+    const close = item.target + item.total * 0.013;
+    expect(scoreItem(s, item, item.def, item.total, close, 90).grade).toBe('perfect');
+    expect(scoreItem(s, item, item.def, item.total, close, 15).grade).toBe('great');
+    // a perfect cut earns a grumpy customer's bigger tip
+    const exact = (h: number) => scoreItem(s, item, item.def, item.total, item.target, h).tip;
+    expect(exact(15)).toBeGreaterThan(exact(90));
+  });
+
+  it('decor: dog cheers customers up, paintings raise prices, music softens mistakes', () => {
+    const plain = fresh();
+    const decorated = fresh();
+    decorated.money = 500;
+    buy(decorated, 'dog');
+    buy(decorated, 'art');
+    buy(decorated, 'records');
+    const a = todaysVisits(plain);
+    const b = todaysVisits(decorated);
+    a.forEach((v, i) => expect(b[i].happiness).toBeGreaterThanOrEqual(Math.min(100, v.happiness + 10)));
+    const item = a[0].items[0];
+    expect(priceFor(decorated, item.def)).toBe(priceFor(plain, item.def) + 1);
+    const way = item.target + item.total * 0.5;
+    expect(scoreItem(plain, item, item.def, item.total, way, 50).delta).toBe(-30);
+    expect(scoreItem(decorated, item, item.def, item.total, way, 50).delta).toBe(-15);
   });
 
   it('pays nothing for the wrong ingredient', () => {
     const s = fresh();
     const item = todaysVisits(s)[0].items[0];
     const other = unlockedIngredients(s).find((d) => d.id !== item.def.id)!;
-    const r = scoreItem(s, item, other, 300, item.target);
+    const r = scoreItem(s, item, other, 300, item.target, 60);
     expect(r.wrongItem).toBe(true);
     expect(r.paid + r.tip).toBe(0);
-    expect(r.satisfaction).toBe(0);
+    expect(r.delta).toBe(-40);
   });
 
   it('upgrades an old one-item-per-customer save', () => {

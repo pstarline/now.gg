@@ -9,6 +9,9 @@ export interface SceneOptions {
   plants?: boolean;
   tipjar?: boolean;
   neon?: boolean;
+  dog?: boolean;
+  art?: boolean;
+  records?: boolean;
 }
 
 const o = `stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`;
@@ -87,6 +90,59 @@ function windowView(neon: boolean): string {
   }).join('')}</g>`;
 }
 
+/** Two framed paintings on the wall beside the customer. */
+function paintings(): string {
+  return `<g>
+    <g transform="translate(282 22)">
+      <rect x="0" y="0" width="70" height="54" rx="4" fill="#C98F5A" ${o} stroke-width="4"/>
+      <rect x="8" y="8" width="54" height="38" fill="#BFE4F2"/>
+      <path d="M8 46 L26 24 L38 36 L46 28 L62 46 Z" fill="#7FB069" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="50" cy="18" r="5" fill="#F7D548"/>
+    </g>
+    <g transform="translate(292 92)">
+      <rect x="0" y="0" width="50" height="62" rx="4" fill="#8B5A3C" ${o} stroke-width="4"/>
+      <rect x="7" y="7" width="36" height="48" fill="#F6E7CF"/>
+      <circle cx="25" cy="30" r="11" fill="#E05A3A" stroke="${INK}" stroke-width="2.5"/>
+      <path d="M25 19 Q30 12 34 14" stroke="#4E8B3A" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+  </g>`;
+}
+
+/** A turntable on the counter with a few music notes drifting up. */
+function recordPlayer(): string {
+  const note = (x: number, y: number, r: number) =>
+    `<g transform="translate(${x} ${y}) rotate(${r})"><ellipse cx="0" cy="0" rx="7" ry="5" fill="${INK}"/><path d="M6 -1 L6 -22 L14 -18" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/></g>`;
+  return `<g>
+    <rect x="528" y="298" width="96" height="36" rx="8" fill="#C0392B" ${o} stroke-width="4"/>
+    <ellipse cx="566" cy="300" rx="30" ry="9" fill="#2B2230" ${o} stroke-width="3"/>
+    <ellipse cx="566" cy="300" rx="8" ry="3" fill="#F2C46B"/>
+    <path d="M610 292 L604 300 L586 302" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <circle cx="610" cy="292" r="5" fill="#C9D0D6" ${o} stroke-width="3"/>
+    <rect x="540" y="316" width="10" height="8" rx="2" fill="#F4ECDD"/><rect x="556" y="316" width="10" height="8" rx="2" fill="#F4ECDD"/>
+    ${note(548, 270, -12)}${note(584, 252, 10)}
+  </g>`;
+}
+
+/** The shop dog, napping on a cushion at the end of the counter. */
+function shopDog(): string {
+  return `<g transform="translate(150 262)">
+    <ellipse cx="60" cy="68" rx="66" ry="12" fill="#D8584E" ${o} stroke-width="4"/>
+    <path d="M10 66 C8 40 30 24 62 26 C94 28 112 44 110 66 Z" fill="#E7B47A" ${o} stroke-width="4"/>
+    <path d="M100 52 C116 46 124 56 118 64" fill="none" ${o} stroke-width="4"/>
+    <circle cx="30" cy="34" r="22" fill="#E7B47A" ${o} stroke-width="4"/>
+    <path d="M12 22 C2 26 0 44 10 52 C16 44 18 32 16 24 Z" fill="#9C6A3E" ${o} stroke-width="3.5"/>
+    <path d="M44 16 C56 14 62 30 56 40 C50 34 46 26 44 18 Z" fill="#9C6A3E" ${o} stroke-width="3.5"/>
+    <ellipse cx="22" cy="44" rx="11" ry="8" fill="#F4E1C4" ${o} stroke-width="3"/>
+    <ellipse cx="17" cy="40" rx="4" ry="3" fill="${INK}"/>
+    <path d="M26 30 Q30 27 34 30 M38 32 Q42 29 46 32" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M18 50 Q22 54 26 50" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <rect x="40" y="48" width="18" height="6" rx="3" fill="#2E9AA6" ${o} stroke-width="2.5"/>
+    <circle cx="50" cy="58" r="4" fill="#F2C46B" ${o} stroke-width="2"/>
+    <text x="86" y="14" font-family="'Fredoka', sans-serif" font-weight="700" font-size="18" fill="${INK}" opacity=".55">z</text>
+    <text x="98" y="0" font-family="'Fredoka', sans-serif" font-weight="700" font-size="14" fill="${INK}" opacity=".4">z</text>
+  </g>`;
+}
+
 function hangingPlant(): string {
   return `<g transform="translate(548 0)">
     <path d="M0 0 L0 70" stroke="${INK}" stroke-width="3"/>
@@ -119,7 +175,7 @@ function counter(opts: SceneOptions): string {
     <rect x="-610" y="358" width="2220" height="800" fill="#BE7F4D" ${o}/>
     <rect x="-610" y="361" width="2220" height="9" fill="#000" opacity=".12"/>
     ${planks}
-    ${register}${bell}${tipjar}${plant}
+    ${register}${bell}${tipjar}${plant}${opts.records ? recordPlayer() : ''}${opts.dog ? shopDog() : ''}
   </g>`;
 }
 
@@ -128,7 +184,7 @@ export function sceneSvg(opts: SceneOptions = {}): string {
     ? `<g transform="translate(318 40) scale(1.06)"><g class="cust${opts.arriving ? ' arrive' : ''}">${opts.customer}</g></g>`
     : '';
   return `<svg viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-    ${wall()}${chalkboard()}${shelves()}${glow()}${windowView(!!opts.neon)}${opts.plants ? hangingPlant() : ''}
+    ${wall()}${chalkboard()}${shelves()}${glow()}${windowView(!!opts.neon)}${opts.plants ? hangingPlant() : ''}${opts.art ? paintings() : ''}
     ${customer}
     ${counter(opts)}
   </svg>`;
