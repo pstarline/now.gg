@@ -910,19 +910,34 @@ main {
 
   /* zoom in on the counter so the customer isn't tiny on a tall screen */
   .scene svg {
-    transform: scale(1.4);
+    transform: translateY(12%) scale(1.4);
     transform-origin: 50% 42%;
   }
+  /* the order floats in the empty wall above the customer's head, tail pointing down at them */
   .bubble {
     left: max(16px, env(safe-area-inset-left, 0px));
     right: max(16px, env(safe-area-inset-right, 0px));
     width: auto;
+    /* bottom edge sits just above the head: the zoomed scene puts the head top at about
+       62% of the screen height minus 19% of its width */
     top: auto;
-    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(38% + 19vw + 24px);
+    padding: 10px 16px 12px;
   }
-  .bubble::before,
+  .bubble-text {
+    font-size: 18px;
+  }
+  .bubble::before {
+    left: calc(43% - 14px);
+    top: 100%;
+    border: 14px solid transparent;
+    border-top: 16px solid var(--ink);
+  }
   .bubble::after {
-    display: none;
+    left: calc(43% - 11px);
+    top: calc(100% - 1px);
+    border: 11px solid transparent;
+    border-top: 13px solid var(--cream);
   }
   .pay {
     left: max(16px, env(safe-area-inset-left, 0px));
