@@ -73,13 +73,21 @@ function hair(c: Customer, back: boolean): string {
     case 'bob':
       return `<path d="M64 120 C60 60 100 44 132 46 C170 48 200 72 196 120 C180 96 160 86 140 88 C118 92 96 88 84 84 C74 96 68 108 64 120Z" ${f}/>`;
     case 'cap':
-      return `<path d="M62 106 C62 50 198 50 198 106 Z" fill="${c.hat}" ${line}/>
-        <path d="M150 100 C190 92 228 96 240 110 C214 118 178 116 150 110Z" fill="${c.hat}" ${line}/>
-        <circle cx="130" cy="52" r="6" fill="${c.hat}" ${line}/>`;
+      // a baseball cap facing forward: the crown covers the whole top of the head,
+      // the visor curves over the forehead and stops above the eyebrows
+      return `<path d="M58 96 C54 20 206 20 202 96 Z" fill="${c.hat}" ${line}/>
+        <path d="M130 30 L130 94 M92 40 Q104 66 104 94 M168 40 Q156 66 156 94" fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+        <path d="M150 34 C178 42 196 64 200 92 L184 92 C182 70 170 50 150 40 Z" fill="#FFFFFF" opacity=".18"/>
+        <path d="M36 100 Q130 74 224 100 Q232 112 214 116 Q130 100 46 116 Q28 112 36 100 Z" fill="${c.hat}" ${line}/>
+        <path d="M46 113 Q130 98 214 113" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="6" stroke-linecap="round"/>
+        <path d="M70 92 Q130 80 190 92" fill="none" stroke="#FFFFFF" stroke-opacity=".3" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="130" cy="28" r="7" fill="${c.hat}" ${line}/>`;
     case 'beanie':
-      return `<path d="M62 102 C62 38 198 38 198 102Z" fill="${c.hat}" ${line}/>
-        <rect x="58" y="90" width="144" height="24" rx="10" fill="${c.hat}" ${line}/>
-        <circle cx="130" cy="36" r="13" fill="#F4ECDD" ${line}/>`;
+      return `<path d="M58 96 C54 16 206 16 202 96 Z" fill="${c.hat}" ${line}/>
+        <path d="M100 36 L100 84 M130 28 L130 84 M160 36 L160 84" fill="none" stroke="${INK}" stroke-opacity=".25" stroke-width="3" stroke-linecap="round"/>
+        <rect x="54" y="80" width="152" height="22" rx="10" fill="${c.hat}" ${line}/>
+        <path d="M60 91 L200 91" stroke="#000" stroke-opacity=".15" stroke-width="6"/>
+        <circle cx="130" cy="22" r="14" fill="#F4ECDD" ${line}/>`;
     case 'bald':
       return `<path d="M66 128 C62 108 70 94 80 88 C78 104 78 116 82 130Z" ${f}/><path d="M194 128 C198 108 190 94 180 88 C182 104 182 116 178 130Z" ${f}/>`;
   }
