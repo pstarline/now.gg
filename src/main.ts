@@ -1,7 +1,7 @@
 // Screen flow: order ticket -> cut 5 ingredients -> results.
 
 import { Cutter, GRADE_COLOR } from './cutter';
-import { makeOrder, targetLabel, type Order } from './daily';
+import { makeOrder, targetLabel, ticketLabel, type Order } from './daily';
 import { dayKey, formatCountdown, msUntilNextDay, orderNumber, parseDayKey } from './dates';
 import { GRADE_EMOJI, GRADE_LABEL, scoreCut, shareText, totalOff, type CutResult } from './scoring';
 import { hasSeenHelp, loadDay, loadStats, markHelpSeen, recordFinishedDay, saveDay } from './storage';
@@ -50,7 +50,7 @@ function showOrder(): void {
       return `<li>
         <span class="emoji">${item.def.emoji}</span>
         <span class="name">${item.def.name}<small>${item.total}g</small></span>
-        <span class="target">${targetLabel(item)}</span>
+        <span class="target">${ticketLabel(item)}</span>
         <span class="mark">${r ? GRADE_EMOJI[r.grade] : ''}</span>
       </li>`;
     })
@@ -74,7 +74,7 @@ function showCut(): void {
   $('cut-result').classList.add('is-hidden');
   renderProgress();
   show('cut');
-  cutter.hint = index === 0 ? 'Drag across the food to slice it' : null;
+  cutter.hint = index === 0 ? 'Drag all the way across to slice' : null;
   cutter.load(item);
 }
 
@@ -93,7 +93,9 @@ function showCutResult(r: CutResult): void {
   grade.style.color = GRADE_COLOR[r.grade];
   const off = Math.round(r.errorGrams);
   $('grade-detail').textContent =
-    off === 0 ? `${fmt(r.grams)}, right on target!` : `Your piece: ${fmt(r.grams)} · ${off}g ${r.grams > r.target ? 'over' : 'under'}`;
+    off === 0
+      ? `Target ${fmt(r.target)} · your piece ${fmt(r.grams)}, spot on!`
+      : `Target ${fmt(r.target)} · your piece ${fmt(r.grams)} (${off}g ${r.grams > r.target ? 'over' : 'under'})`;
   $('next-btn').textContent = index === order.items.length - 1 ? 'See results' : 'Next ingredient';
   $('cut-result').classList.remove('is-hidden');
   renderProgress();

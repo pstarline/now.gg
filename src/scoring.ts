@@ -6,8 +6,8 @@ export type Grade = 'perfect' | 'great' | 'ok' | 'miss';
 // so a 60g croissant and a 900g salmon are judged fairly.
 export const GRADE_LIMITS: Record<Exclude<Grade, 'miss'>, number> = {
   perfect: 1,
-  great: 3,
-  ok: 6,
+  great: 5,
+  ok: 10,
 };
 
 export const GRADE_EMOJI: Record<Grade, string> = {
@@ -42,15 +42,19 @@ export interface CutResult {
   grade: Grade;
 }
 
-/** Score a cut given both piece weights (in grams, unrounded). */
+/** Index of the piece whose weight is closest to the target. */
+export const closestPiece = (pieces: readonly number[], target: number): number =>
+  pieces.reduce((best, g, i) => (Math.abs(g - target) < Math.abs(pieces[best] - target) ? i : best), 0);
+
+/** Score a cut given every piece's weight (in grams, unrounded). */
 export function scoreCut(
-  pieces: [number, number],
+  pieces: readonly number[],
   total: number,
   target: number,
   ingredient: string,
   emoji: string,
 ): CutResult {
-  const grams = Math.abs(pieces[0] - target) <= Math.abs(pieces[1] - target) ? pieces[0] : pieces[1];
+  const grams = pieces[closestPiece(pieces, target)];
   const errorGrams = Math.abs(grams - target);
   const errorPct = (errorGrams / total) * 100;
   return {

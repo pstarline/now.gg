@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeOrder } from '../src/daily';
 import { orderNumber, previousDayKey } from '../src/dates';
-import { area, splitByLine, type Pt } from '../src/geometry';
+import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type Pt } from '../src/geometry';
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
 import { gradeFor, scoreCut, shareText } from '../src/scoring';
@@ -18,25 +18,49 @@ describe('geometry', () => {
     expect(area(square)).toBeCloseTo(100);
   });
 
-  it('splits a square in half', () => {
-    const s = splitByLine(square, { x: 5, y: -1 }, { x: 5, y: 11 })!;
-    expect(s.areas[0]).toBeCloseTo(50);
-    expect(s.areas[1]).toBeCloseTo(50);
+  it('cuts a square in half along the dragged stroke', () => {
+    const c = cutBySegment(square, { x: 5, y: -1 }, { x: 5, y: 11 });
+    expect(c.ok).toBe(true);
+    if (!c.ok) return;
+    expect(c.pieces).toHaveLength(2);
+    expect(c.areas[0]).toBeCloseTo(50);
+    expect(c.areas[1]).toBeCloseTo(50);
   });
 
-  it('returns null when the line misses', () => {
-    expect(splitByLine(square, { x: 20, y: 0 }, { x: 20, y: 10 })).toBeNull();
+  it('reports a miss when the stroke never touches the food', () => {
+    expect(cutBySegment(square, { x: 20, y: 0 }, { x: 20, y: 10 })).toEqual({ ok: false, reason: 'miss' });
   });
 
-  it('keeps total area when cutting concave shapes', () => {
-    // U shape: a cut across both arms produces 3 pieces, area must still add up
+  it('does not cut when the stroke stops inside the food', () => {
+    expect(cutBySegment(square, { x: 5, y: -1 }, { x: 5, y: 6 })).toEqual({ ok: false, reason: 'partial' });
+    expect(cutBySegment(square, { x: 3, y: 3 }, { x: 6, y: 6 })).toEqual({ ok: false, reason: 'partial' });
+  });
+
+  it('does not extend the stroke beyond where the player dragged', () => {
+    // U shape: dragging across only the left arm must leave the right arm whole
     const u: Pt[] = [
       { x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 7 }, { x: 7, y: 7 },
       { x: 7, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 },
     ];
-    const s = splitByLine(u, { x: -1, y: 4 }, { x: 11, y: 4 })!;
-    expect(s.areas[0] + s.areas[1]).toBeCloseTo(area(u));
-    expect(Math.min(...s.areas)).toBeCloseTo(24); // two 3x4 arms
+    const left = cutBySegment(u, { x: -1, y: 4 }, { x: 4, y: 4 });
+    expect(left.ok).toBe(true);
+    if (!left.ok) return;
+    expect(left.pieces).toHaveLength(2);
+    expect(Math.min(...left.areas)).toBeCloseTo(12); // just the 3x4 tip of the left arm
+
+    const both = cutBySegment(u, { x: -1, y: 4 }, { x: 11, y: 4 });
+    expect(both.ok).toBe(true);
+    if (!both.ok) return;
+    expect(both.pieces).toHaveLength(3);
+    expect(both.areas.reduce((x, y) => x + y, 0)).toBeCloseTo(area(u));
+  });
+
+  it('places labels inside curved pieces', () => {
+    const c: Pt[] = [
+      { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 2 }, { x: 2, y: 2 },
+      { x: 2, y: 8 }, { x: 10, y: 8 }, { x: 10, y: 10 }, { x: 0, y: 10 },
+    ];
+    expect(pointInPolygon(labelPoint(c), c)).toBe(true);
   });
 });
 
@@ -48,6 +72,7 @@ describe('ingredients', () => {
         expect(shape.outline.length).toBeGreaterThan(8);
         expect(area(shape.outline)).toBeGreaterThan(0.3);
         for (const p of shape.outline) expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+        expect(isSimplePolygon(shape.outline), `${def.id} seed ${seed} crosses itself`).toBe(true);
       }
     }
   });
@@ -95,9 +120,16 @@ describe('dates', () => {
 describe('scoring', () => {
   it('grades by percentage of total weight', () => {
     expect(gradeFor(0.5)).toBe('perfect');
-    expect(gradeFor(2)).toBe('great');
-    expect(gradeFor(5)).toBe('ok');
-    expect(gradeFor(10)).toBe('miss');
+    expect(gradeFor(4.5)).toBe('great');
+    expect(gradeFor(9)).toBe('ok');
+    expect(gradeFor(11)).toBe('miss');
+  });
+
+  it('gives Perfect for an exactly even split of a half order', () => {
+    const c = cutBySegment(square, { x: 5, y: -1 }, { x: 5, y: 11 });
+    if (!c.ok) throw new Error('cut failed');
+    const grams = c.areas.map((a) => (a / 100) * 270);
+    expect(scoreCut(grams, 270, 135, 'Baguette', '🥖').grade).toBe('perfect');
   });
 
   it('scores the piece closest to the target', () => {

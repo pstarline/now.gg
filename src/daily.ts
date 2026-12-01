@@ -47,4 +47,8 @@ export function makeOrder(seed: string, number: number, practice = false): Order
   return { seed, number, practice, items };
 }
 
-export const targetLabel = (item: OrderItem): string => (item.isHalf ? 'Cut in half' : `Cut ${item.target}g`);
+/** Big instruction on the cutting board. */
+export const targetLabel = (item: OrderItem): string => (item.isHalf ? 'Cut in half' : `Cut a ${item.target}g piece`);
+
+/** Short form for the order ticket. */
+export const ticketLabel = (item: OrderItem): string => (item.isHalf ? 'In half' : `${item.target}g piece`);

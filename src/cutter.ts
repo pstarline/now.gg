@@ -1,11 +1,11 @@
-// The cutting board: shows one ingredient, lets the player drag a knife line,
-// then splits it and animates both pieces apart with their weights.
+// The cutting board: shows one ingredient, lets the player drag a knife stroke,
+// cuts exactly along that stroke, and animates the pieces apart with their weights.
 
 import type { OrderItem } from './daily';
-import { type Pt, add, area, bbox, centroid, len, mul, norm, splitByLine, sub, type Split } from './geometry';
+import { type Pt, add, area, bbox, centroid, cutBySegment, dot, labelPoint, len, mul, norm, sub } from './geometry';
 import type { Shape } from './ingredients';
 import { drawShape, rotation, roundRectPath, tracePoly, transformShape } from './render';
-import type { CutResult, Grade } from './scoring';
+import { closestPiece, type CutResult, type Grade } from './scoring';
 
 export const GRADE_COLOR: Record<Grade, string> = {
   perfect: '#2E9E5B',
@@ -19,10 +19,11 @@ const SPLIT_MS = 420;
 const COUNT_MS = 700;
 
 interface CutState {
-  split: Split; // in local (rotated, unscaled) coordinates
-  grams: [number, number];
-  chosen: 0 | 1;
+  pieces: Pt[][]; // in local (rotated, unscaled) coordinates
+  grams: number[];
+  chosen: number;
   grade: Grade;
+  push: Pt[]; // unit direction each piece slides apart
   startedAt: number;
 }
 
@@ -38,11 +39,12 @@ export class Cutter {
   private drag: { a: Pt; b: Pt } | null = null;
   private cut: CutState | null = null;
   private missAt = -Infinity;
+  private missText = '';
   private raf = 0;
   hint: string | null = null;
 
-  /** Called with both piece weights when a valid cut lands. Must return the scored result. */
-  onCut: (grams: [number, number]) => CutResult = () => {
+  /** Called with every piece's weight when a valid cut lands. Must return the scored result. */
+  onCut: (grams: number[]) => CutResult = () => {
     throw new Error('onCut not set');
   };
 
@@ -122,22 +124,34 @@ export class Cutter {
       this.requestDraw();
       return;
     }
-    const split = splitByLine(this.local.outline, this.toLocal(a), this.toLocal(b));
-    if (!split) {
+    const la = this.toLocal(a);
+    const lb = this.toLocal(b);
+    const outcome = cutBySegment(this.local.outline, la, lb);
+    if (!outcome.ok) {
       this.missAt = performance.now();
+      this.missText = outcome.reason === 'miss' ? 'Missed! Slice across the food.' : 'Drag all the way through!';
       navigator.vibrate?.([10, 40, 10]);
       this.requestDraw();
       return;
     }
     const totalArea = area(this.local.outline);
-    const grams: [number, number] = [
-      (split.areas[0] / totalArea) * this.item.total,
-      (split.areas[1] / totalArea) * this.item.total,
-    ];
+    const grams = outcome.areas.map((x) => (x / totalArea) * this.item!.total);
     const result = this.onCut(grams);
-    const target = this.item.target;
-    const chosen = Math.abs(grams[0] - target) <= Math.abs(grams[1] - target) ? 0 : 1;
-    this.cut = { split, grams, chosen, grade: result.grade, startedAt: performance.now() };
+    // each piece slides away from the knife stroke
+    const dir = norm(sub(lb, la));
+    const normal = { x: -dir.y, y: dir.x };
+    const push = outcome.pieces.map((pc) => {
+      const side = dot(sub(centroid(pc), la), normal);
+      return mul(normal, side >= 0 ? 1 : -1);
+    });
+    this.cut = {
+      pieces: outcome.pieces,
+      grams,
+      chosen: closestPiece(grams, this.item.target),
+      grade: result.grade,
+      push,
+      startedAt: performance.now(),
+    };
     navigator.vibrate?.(18);
     this.requestDraw();
   };
@@ -169,7 +183,7 @@ export class Cutter {
 
     const missAge = now - this.missAt;
     if (missAge < 1400) {
-      this.drawBanner('Missed! Slice across the food.', GRADE_COLOR.miss, 1 - Math.max(0, missAge - 1000) / 400);
+      this.drawBanner(this.missText, GRADE_COLOR.miss, 1 - Math.max(0, missAge - 1000) / 400);
       animating = true;
     }
     if (animating) this.requestDraw();
@@ -196,27 +210,25 @@ export class Cutter {
 
   private drawKnife(a: Pt, b: Pt): void {
     const { ctx } = this;
-    const ink = this.ink();
-    const d = sub(b, a);
-    if (len(d) < 2) return;
-    const dir = norm(d);
-    const far = Math.hypot(this.w, this.h);
+    if (len(sub(b, a)) < 2) return;
     ctx.save();
-    ctx.setLineDash([8, 8]);
-    ctx.strokeStyle = ink;
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    tracePoly(ctx, [sub(a, mul(dir, far)), add(a, mul(dir, far))], false);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 3;
     ctx.lineCap = 'round';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 7;
     ctx.beginPath();
     tracePoly(ctx, [a, b], false);
     ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = this.ink();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    tracePoly(ctx, [a, b], false);
+    ctx.stroke();
+    ctx.fillStyle = this.ink();
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, 4, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -225,23 +237,14 @@ export class Cutter {
     const cut = this.cut!;
     const t = Math.min(1, (now - cut.startedAt) / SPLIT_MS);
     const ease = 1 - Math.pow(1 - t, 3);
-    const gap = 14 * ease;
-    const origin = this.toScreen(cut.split.origin);
-    const n = cut.split.normal; // uniform scale keeps directions
-    const dir = { x: n.y, y: -n.x };
-    const far = Math.hypot(this.w, this.h) * 2;
+    const gap = 12 * ease;
 
-    ([1, -1] as const).forEach((side, i) => {
-      const offset = mul(n, side * gap);
+    cut.pieces.forEach((piece, i) => {
+      const offset = mul(cut.push[i], gap);
       ctx.save();
       ctx.translate(offset.x, offset.y);
       ctx.beginPath();
-      tracePoly(ctx, [
-        sub(origin, mul(dir, far)),
-        add(origin, mul(dir, far)),
-        add(add(origin, mul(dir, far)), mul(n, side * far)),
-        add(sub(origin, mul(dir, far)), mul(n, side * far)),
-      ]);
+      tracePoly(ctx, piece.map(this.toScreen));
       ctx.clip();
       ctx.globalAlpha = i === cut.chosen ? 1 : 0.55 + 0.45 * (1 - ease);
       drawShape(ctx, this.placed!);
@@ -250,9 +253,8 @@ export class Cutter {
 
     const tc = Math.min(1, Math.max(0, (now - cut.startedAt - 150) / COUNT_MS));
     const countEase = 1 - Math.pow(1 - tc, 2);
-    ([1, -1] as const).forEach((side, i) => {
-      const piece = cut.split.pieces[i];
-      const c = add(this.toScreen(centroid(piece)), mul(n, side * gap));
+    cut.pieces.forEach((piece, i) => {
+      const c = add(this.toScreen(labelPoint(piece)), mul(cut.push[i], gap));
       const grams = Math.round(cut.grams[i] * countEase);
       this.drawPill(c, `${grams}g`, i === cut.chosen ? GRADE_COLOR[cut.grade] : null);
     });
