@@ -146,7 +146,6 @@ const EN = {
   'reset.cancel': 'Keep my shop',
   'reset.yes': 'Erase and start over',
   'lang.label': 'Language',
-  'rotate': 'Turn your phone sideways to play',
 
   'cut.miss': 'Missed! Slice across the food.',
   'cut.partial': 'Drag all the way through!',
@@ -279,7 +278,6 @@ const KO: Record<Key, string> = {
   'reset.cancel': '가게 유지하기',
   'reset.yes': '지우고 다시 시작',
   'lang.label': '언어',
-  'rotate': '휴대폰을 가로로 돌려서 플레이하세요',
 
   'cut.miss': '빗나갔어요! 재료를 가로질러 썰어요.',
   'cut.partial': '끝까지 그어 주세요!',

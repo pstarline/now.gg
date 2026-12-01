@@ -131,7 +131,8 @@ export class Cutter {
     if (this.local) {
       const b = bbox(this.local.outline);
       const br = this.boardRect;
-      this.scale = Math.min((br.w * 0.8) / b.w, (br.h * 0.7) / b.h);
+      // never zero or negative: right after a screen change the board can briefly have no room
+      this.scale = Math.max(0.05, Math.min((br.w * 0.8) / b.w, (br.h * 0.7) / b.h));
       const mid = { x: b.minX + b.w / 2, y: b.minY + b.h / 2 };
       this.center = sub({ x: br.x + br.w / 2, y: br.y + br.h / 2 + 6 }, mul(mid, this.scale));
       this.placed = transformShape(this.local, this.toScreen, this.scale);

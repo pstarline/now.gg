@@ -880,33 +880,85 @@ main {
 }
 
 
-/* ---------- rotate prompt ---------- */
-.rotate {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--paper);
-  font: 700 20px var(--font-display);
-  text-align: center;
-  padding: 24px;
-}
-.rotate-icon {
-  font-size: 56px;
-  animation: tilt 1.6s ease-in-out infinite;
-}
-@keyframes tilt {
-  50% {
-    transform: rotate(-90deg);
+/* ---------- portrait phones ----------
+   Phones with rotation locked (or apps that stay upright) play in portrait:
+   scene on top with the speech bubble below it, and in the kitchen the board and
+   scale stack vertically with the pantry as a sideways-scrolling shelf at the bottom. */
+@media (orientation: portrait) {
+  .hud {
+    height: auto;
+    min-height: calc(46px + env(safe-area-inset-top, 0px));
+    padding-bottom: 6px;
+    flex-wrap: wrap;
+    gap: 6px;
   }
-}
-@media (orientation: portrait) and (max-width: 760px) {
-  .rotate {
-    display: flex;
+  .hud-brand {
+    font-size: 0;
+  }
+  .hud-brand span {
+    font-size: 20px;
+  }
+  .hud-stats {
+    max-height: none;
+    justify-content: flex-start;
+  }
+  .chip {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+
+  /* zoom in on the counter so the customer isn't tiny on a tall screen */
+  .scene svg {
+    transform: scale(1.4);
+    transform-origin: 50% 42%;
+  }
+  .bubble {
+    left: max(16px, env(safe-area-inset-left, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    width: auto;
+    top: auto;
+    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+  .bubble::before,
+  .bubble::after {
+    display: none;
+  }
+  .pay {
+    left: max(16px, env(safe-area-inset-left, 0px));
+    top: auto;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    flex-wrap: wrap;
+  }
+  .counter-actions {
+    left: max(16px, env(safe-area-inset-left, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    justify-content: flex-end;
+  }
+
+  .station {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .pantry {
+    border-left: none;
+    border-top: 3px solid var(--ink);
+    box-shadow: inset 0 6px 0 rgba(0, 0, 0, 0.08);
+  }
+  .pantry-title {
+    padding: 6px 12px 2px;
+    font-size: 16px;
+  }
+  .bins {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 82px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 12px 12px;
+  }
+  .ticket .gauge-label {
+    max-width: 52vw;
   }
 }
 

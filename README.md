@@ -1,6 +1,6 @@
 # Eyeball Chef
 
-A little deli game played in landscape. Customers come to the counter and ask for food
+A little deli game for phones, in landscape or portrait. Customers come to the counter and ask for food
 by weight; you pick the ingredient from the pantry, slice it with one knife stroke, and put
 a piece on the scale. Earn money and tips, then spend them on new ingredients and upgrades.
 

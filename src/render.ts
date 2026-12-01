@@ -73,7 +73,7 @@ export function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, style: Pa
         ctx.fill();
         break;
       case 'circle':
-        ctx.arc(d.c.x, d.c.y, d.r, 0, Math.PI * 2);
+        ctx.arc(d.c.x, d.c.y, Math.max(0, d.r), 0, Math.PI * 2);
         ctx.fillStyle = d.color;
         ctx.fill();
         break;
