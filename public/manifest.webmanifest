@@ -1,0 +1,16 @@
+{
+  "name": "Eyeball Chef",
+  "short_name": "Eyeball Chef",
+  "description": "Run a little deli: cut each ingredient to the exact weight your customers ask for.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#F4E4C7",
+  "theme_color": "#8B5A3C",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

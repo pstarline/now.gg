@@ -691,6 +691,18 @@ document.addEventListener('click', (e) => {
 
 applyStatic();
 
+// ---------- install as an app (PWA) ----------
+
+// Only on the real site (not inside a preview frame); localhost is allowed for testing.
+const canInstall = window.self === window.top && (location.protocol === 'https:' || location.hostname === 'localhost');
+if ('serviceWorker' in navigator && canInstall && !import.meta.env.DEV) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* offline support is a bonus; the game works without it */
+    });
+  });
+}
+
 // ---------- start ----------
 
 if (state.over) showEnding();

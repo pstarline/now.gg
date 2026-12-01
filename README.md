@@ -29,6 +29,19 @@ npm run build      # type-check + production build into dist/
 | `src/storage.ts` | Saves the shop on the device |
 | `src/main.ts` | Screen flow: counter → kitchen → serve → closing → upgrades |
 
+## Deploy (free, Cloudflare Pages)
+
+The game is a static site with a PWA manifest and an offline service worker.
+
+| Setting | Value |
+|---|---|
+| Framework preset | None (or Vite) |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Node version | from `.nvmrc` (22) |
+
+On a phone, open the deployed URL and use "Add to Home Screen" to install it like an app.
+
 ## Balance
 
 `npm run balance` simulates four skill levels running the shop for up to five weeks and prints
