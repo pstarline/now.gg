@@ -29,6 +29,20 @@ npm run build      # type-check + production build into dist/
 | `src/storage.ts` | Saves the shop on the device |
 | `src/main.ts` | Screen flow: counter → kitchen → serve → closing → upgrades |
 
+## Balance
+
+`npm run balance` simulates four skill levels running the shop for up to five weeks and prints
+weekly mood, how many shops survive each review, and when everything is bought. Current curve:
+
+| Still open after week | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Beginner (~7% cut error) | 48% | 18% | 0% | 0% | 0% |
+| Average (~3.5%) | 100% | 97% | 52% | 10% | 0% |
+| Good (~2.2%) | 100% | 100% | 78% | 37% | 12% |
+| Expert (~1.3%) | 100% | 100% | 98% | 95% | 72% |
+
+Patience runs in real time, so the simulation approximates walk-outs per skill level.
+
 ## Roadmap
 
 1. ✅ Game core playable in the browser (landscape shop, progression)

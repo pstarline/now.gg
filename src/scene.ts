@@ -12,6 +12,40 @@ export interface SceneOptions {
   dog?: boolean;
   art?: boolean;
   records?: boolean;
+  protest?: string[]; // customer groups holding picket signs (the shop is closing)
+}
+
+const SIGNS = ['BAD CUTS!', 'WRONG GRAMS', 'WE WANT 250g', 'CLOSE IT!', 'SHAME!'];
+
+/** Angry customers crowding the counter with picket signs, and a CLOSED board in the window. */
+function protest(groups: string[]): string {
+  const spots = [
+    { x: 40, y: 120, k: 0.72 },
+    { x: 230, y: 96, k: 0.8 },
+    { x: 430, y: 110, k: 0.76 },
+    { x: 630, y: 92, k: 0.82 },
+    { x: 820, y: 118, k: 0.72 },
+  ];
+  const people = groups.slice(0, spots.length).map((g, i) => {
+    const { x, y, k } = spots[i];
+    const sign = SIGNS[i % SIGNS.length];
+    const tilt = i % 2 ? 6 : -5;
+    return `<g transform="translate(${x} ${y}) scale(${k})">${g}</g>
+      <g transform="translate(${x + 130 * k} ${y - 70}) rotate(${tilt})">
+        <rect x="-4" y="40" width="8" height="150" fill="#8B5A3C" ${o} stroke-width="3"/>
+        <rect x="-78" y="-6" width="156" height="56" rx="6" fill="#FFF8EC" ${o} stroke-width="4"/>
+        <text x="0" y="31" text-anchor="middle" font-family="'Fredoka', 'Trebuchet MS', sans-serif" font-weight="700" font-size="22" fill="#C0392B">${sign}</text>
+      </g>`;
+  });
+  return `<g class="protest">${people.join('')}</g>`;
+}
+
+function closedBoard(): string {
+  return `<g transform="translate(686 120) rotate(-4)">
+  <path d="M40 -40 L80 -2 L120 -40" stroke="${INK}" stroke-width="3" fill="none"/>
+  <rect x="0" y="0" width="160" height="58" rx="8" fill="#C0392B" ${o}/>
+  <text x="80" y="40" text-anchor="middle" font-family="'Fredoka', 'Trebuchet MS', sans-serif" font-weight="700" font-size="32" fill="#FFF8EC">CLOSED</text>
+</g>`;
 }
 
 const o = `stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`;
@@ -185,7 +219,9 @@ export function sceneSvg(opts: SceneOptions = {}): string {
     : '';
   return `<svg viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     ${wall()}${chalkboard()}${shelves()}${glow()}${windowView(!!opts.neon)}${opts.plants ? hangingPlant() : ''}${opts.art ? paintings() : ''}
+    ${opts.protest ? closedBoard() : ''}
     ${customer}
+    ${opts.protest ? protest(opts.protest) : ''}
     ${counter(opts)}
   </svg>`;
 }

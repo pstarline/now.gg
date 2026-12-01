@@ -68,6 +68,27 @@
               <button id="next-day-btn" class="btn primary">Next day →</button>
             </div>
           </div>
+
+          <div id="review-card" class="card overlay wide" hidden>
+            <div class="card-eyebrow" id="review-week">Week 1 review</div>
+            <div class="review-stars" id="review-stars" aria-label="Stars">★★★★☆</div>
+            <p class="card-text" id="review-text"></p>
+            <div class="review-next" id="review-next"></div>
+            <div class="card-actions">
+              <button id="review-go" class="btn primary">Start the new week →</button>
+            </div>
+          </div>
+
+          <div id="ending-card" class="card overlay wide ending" hidden>
+            <div class="card-eyebrow">The shop is closed</div>
+            <div class="review-stars bad" id="ending-stars">★★☆☆☆</div>
+            <h2 class="card-title">Customers protested</h2>
+            <p class="card-text" id="ending-text"></p>
+            <div class="sum-grid" id="ending-stats"></div>
+            <div class="card-actions">
+              <button id="new-shop-btn" class="btn primary">Open a new shop</button>
+            </div>
+          </div>
         </section>
 
         <!-- Kitchen: pantry, cutting board, scale -->
@@ -104,6 +125,8 @@
           <p>🧺 In the kitchen, pick each ingredient from the pantry.</p>
           <p>🔪 Drag the knife all the way across it. It cuts exactly where you drag.</p>
           <p>⚖️ Tap the piece to serve. The scale shows how close you got, and the customer pays and tips.</p>
+          <p>⏳ Be quick: customers leave without paying when their patience runs out.</p>
+          <p>⭐ Every 7 days the shop gets a star review. Below 4 stars, customers protest and the shop closes.</p>
           <p class="legend">🟩 within 1% &nbsp; 🟨 within 5% &nbsp; 🟧 within 10% &nbsp; 🟥 more</p>
           <div class="help-actions">
             <button id="help-close" class="btn primary">Let's cook</button>

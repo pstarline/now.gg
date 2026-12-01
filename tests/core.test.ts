@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { buy, customersToday, leniencyFor, overallGrade, migrate, newGame, nextDay, priceFor, scoreItem, serve, tipMultiplierFor, todaysVisits, unlockedIngredients, STARTER_INGREDIENTS, type GameState } from '../src/game';
+import {
+  buy,
+  comboBonus,
+  customersToday,
+  leniencyFor,
+  migrate,
+  newGame,
+  nextDay,
+  overallGrade,
+  patienceFor,
+  priceFor,
+  reviewWeek,
+  scoreItem,
+  serve,
+  starsFor,
+  STARTER_INGREDIENTS,
+  tipMultiplierFor,
+  todaysVisits,
+  unlockedIngredients,
+  walkOut,
+  type GameState,
+} from '../src/game';
 import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type Pt } from '../src/geometry';
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
@@ -140,13 +161,13 @@ describe('shop progress', () => {
     const s = fresh();
     const visit = todaysVisits(s)[0];
     const items = visit.items.map((it) => scoreItem(s, it, it.def, it.total, it.target, visit.happiness));
-    const r = serve(s, items, visit.happiness);
+    const r = serve(s, items, visit);
     expect(items.every((it) => it.grade === 'perfect')).toBe(true);
     expect(r.paid).toBe(items.reduce((sum, it) => sum + it.paid, 0));
     expect(r.tip).toBeGreaterThan(0);
-    expect(s.money).toBe(r.paid + r.tip);
+    expect(s.money).toBe(r.paid + r.tip + r.bonus);
     expect(r.satisfaction).toBe(Math.min(100, visit.happiness + 25));
-    expect(s.ratings).toEqual([r.satisfaction]);
+    expect(s.weekMoods).toEqual([r.satisfaction]);
   });
 
   it('sums up a multi-item order with one grade', () => {
@@ -221,7 +242,7 @@ describe('shop progress', () => {
     const old = { v: 1, seed: 'x', day: 3, money: 42, owned: ['fruit'], ratings: [100], started: true,
       served: [{ ingredient: 'Steak', emoji: '🥩', paid: 6, tip: 3, satisfaction: 100, grade: 'perfect' }] };
     const s = migrate(old)!;
-    expect(s.v).toBe(2);
+    expect(s.v).toBe(3);
     expect(s.money).toBe(42);
     expect(s.served[0].items).toHaveLength(1);
     expect(s.served[0].paid).toBe(6);
@@ -232,7 +253,7 @@ describe('shop progress', () => {
     expect(buy(s, 'fruit')).toBe(false);
     s.money = 100;
     expect(buy(s, 'fruit')).toBe(true);
-    expect(s.money).toBe(75);
+    expect(s.money).toBe(70); // fruit stand costs $30
     expect(unlockedIngredients(s).some((d) => d.id === 'watermelon')).toBe(true);
     expect(buy(s, 'fruit')).toBe(false); // already owned
   });
@@ -242,6 +263,111 @@ describe('shop progress', () => {
     s.money = 100;
     buy(s, 'neon');
     expect(customersToday(s)).toBe(4);
+  });
+});
+
+describe('weeks, patience and reviews', () => {
+  const at = (day: number, seed = 'w'): GameState => ({ ...newGame(seed), day });
+
+  it('half pay for a "not bad" cut', () => {
+    const s = newGame('pay');
+    const item = todaysVisits(s)[0].items[0];
+    const price = priceFor(s, item.def);
+    const ok = scoreItem(s, item, item.def, item.total, item.target + item.total * 0.08, 60);
+    expect(ok.grade).toBe('ok');
+    expect(ok.paid).toBe(Math.ceil(price / 2));
+    expect(ok.tip).toBe(0);
+  });
+
+  it('pays a growing combo bonus for perfect cuts in a row', () => {
+    expect([1, 2, 3, 5, 9].map(comboBonus)).toEqual([0, 2, 3, 5, 5]);
+    const s = newGame('combo');
+    const v = todaysVisits(s)[0];
+    const it = v.items[0];
+    const perfect = () => scoreItem(s, it, it.def, it.total, it.target, v.happiness);
+    serve(s, [perfect()], v);
+    const second = serve(s, [perfect()], v);
+    expect(second.bonus).toBe(2);
+    expect(second.combo).toBe(2);
+    const miss = serve(s, [scoreItem(s, it, it.def, it.total, it.target + it.total * 0.5, v.happiness)], v);
+    expect(miss.bonus).toBe(0);
+    expect(s.combo).toBe(0);
+  });
+
+  it('furious customers only show up from day 7 and grade strictest', () => {
+    const furious = (day: number) => {
+      let n = 0;
+      for (let k = 0; k < 40; k++) n += todaysVisits(at(day, `f${k}`)).filter((v) => v.happiness < 15 && !v.critic).length;
+      return n;
+    };
+    expect(furious(6)).toBe(0);
+    expect(furious(7)).toBeGreaterThan(0);
+    expect(furious(22)).toBeGreaterThan(furious(7));
+    expect(leniencyFor(10)).toBeLessThan(leniencyFor(20));
+    expect(leniencyFor(10)).toBe(0.45);
+  });
+
+  it('patience: more items buy time, grumpy customers and later weeks cut it', () => {
+    expect(patienceFor(2, 50, 1, false)).toBeGreaterThan(patienceFor(1, 50, 1, false));
+    expect(patienceFor(1, 20, 1, false)).toBeLessThan(patienceFor(1, 50, 1, false));
+    expect(patienceFor(1, 10, 1, false)).toBeLessThan(patienceFor(1, 20, 1, false));
+    expect(patienceFor(1, 50, 3, false)).toBeLessThan(patienceFor(1, 50, 1, false));
+  });
+
+  it('a walk-out pays nothing and wrecks the mood', () => {
+    const s = newGame('walk');
+    const v = todaysVisits(s)[0];
+    const r = walkOut(s, [], v);
+    expect(r.walkedOut).toBe(true);
+    expect(r.paid + r.tip + r.bonus).toBe(0);
+    expect(r.satisfaction).toBe(Math.max(0, v.happiness - 50));
+  });
+
+  it('food critics visit from week 3, count double, and grade hard', () => {
+    expect(todaysVisits(at(10)).some((v) => v.critic)).toBe(false);
+    for (const day of [15, 16, 22]) expect(todaysVisits(at(day)).filter((v) => v.critic)).toHaveLength(1);
+    expect(leniencyFor(40, true)).toBe(0.5);
+    expect(tipMultiplierFor(40, true)).toBeGreaterThan(tipMultiplierFor(40));
+    const s = at(15);
+    const critic = todaysVisits(s).find((v) => v.critic)!;
+    walkOut(s, [], critic);
+    expect(s.weekMoods).toHaveLength(2);
+  });
+
+  it('orders grow to four items from week 4', () => {
+    const max = (day: number) => Math.max(...Array.from({ length: 30 }, (_, k) => Math.max(...todaysVisits(at(day, `o${k}`)).map((v) => v.items.length))));
+    expect(max(20)).toBeLessThanOrEqual(3);
+    expect(max(23)).toBe(4);
+  });
+
+  it('weekly review: 4+ stars keep the shop open, 1-3 close it', () => {
+    expect(starsFor(80, 1)).toBe(5);
+    expect(starsFor(57, 1)).toBe(4);
+    expect(starsFor(57, 2)).toBe(3); // the bar rises after the opening week
+    const good = at(7);
+    good.weekMoods = [70, 75, 66];
+    const pass = reviewWeek(good);
+    expect(pass.passed).toBe(true);
+    expect(good.over).toBeNull();
+    expect(good.weekMoods).toEqual([]);
+    const bad = at(14);
+    bad.weekMoods = [30, 50, 45];
+    const fail = reviewWeek(bad);
+    expect(fail.passed).toBe(false);
+    expect(fail.stars).toBeLessThanOrEqual(3);
+    expect(bad.over).toEqual({ week: 2, stars: fail.stars });
+  });
+
+  it('upgrades a v2 save to v3 without losing progress', () => {
+    const v2 = { v: 2, seed: 'x', day: 5, money: 120, owned: ['dog'], ratings: [80], started: true,
+      served: [{ items: [], paid: 4, tip: 2, start: 50, satisfaction: 75 }] };
+    const s = migrate(v2)!;
+    expect(s.v).toBe(3);
+    expect(s.day).toBe(5);
+    expect(s.money).toBe(120);
+    expect(s.owned).toEqual(['dog']);
+    expect(s.weekMoods).toEqual([75]);
+    expect(s.over).toBeNull();
   });
 });
 

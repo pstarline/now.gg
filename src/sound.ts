@@ -15,7 +15,12 @@ export type Sfx =
   | 'ok'
   | 'bad'
   | 'buy'
-  | 'closing';
+  | 'closing'
+  | 'hurry'
+  | 'walkout'
+  | 'combo'
+  | 'fanfare'
+  | 'protest';
 
 const MUTE_KEY = 'eyeball-chef:muted';
 
@@ -215,6 +220,30 @@ export function play(name: Sfx): void {
     case 'buy':
       play('coin');
       [NOTE.G6, NOTE.C7].forEach((f, i) => tone(f, 0.18, { gain: 0.08, type: 'sine', delay: 0.25 + i * 0.07 }));
+      break;
+    case 'hurry': // clock ticks: the customer is running out of patience
+      tone(1400, 0.05, { gain: 0.12, type: 'square' });
+      tone(1000, 0.05, { gain: 0.12, type: 'square', delay: 0.25 });
+      tone(1400, 0.05, { gain: 0.12, type: 'square', delay: 0.5 });
+      break;
+    case 'walkout': // door slam and a grumble
+      noise(0.12, { filter: 'lowpass', freq: 700, gain: 0.4 });
+      tone(120, 0.18, { gain: 0.35, glideTo: 60 });
+      tone(196, 0.35, { gain: 0.12, type: 'sawtooth', glideTo: 147, delay: 0.2 });
+      break;
+    case 'combo':
+      [NOTE.E6, NOTE.G6, NOTE.B6].forEach((f, i) => tone(f, 0.12, { gain: 0.1, type: 'square', delay: i * 0.05 }));
+      break;
+    case 'fanfare': // the week passed
+      [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.G5, NOTE.C6, NOTE.E6].forEach((f, i) =>
+        tone(f, i === 6 ? 0.7 : 0.18, { gain: 0.13, type: 'triangle', delay: i * 0.12 }),
+      );
+      break;
+    case 'protest': // a crowd booing
+      for (let i = 0; i < 5; i++) {
+        tone(150 + i * 23, 0.9, { gain: 0.07, type: 'sawtooth', glideTo: 110 + i * 15, delay: i * 0.06 });
+      }
+      noise(1.0, { filter: 'bandpass', freq: 500, q: 0.7, gain: 0.12 });
       break;
     case 'closing':
       [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6].forEach((f, i) => tone(f, 0.3, { gain: 0.12, type: 'triangle', delay: i * 0.13 }));

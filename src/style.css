@@ -91,6 +91,11 @@ body {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.chip.warn {
+  background: #ffd2c7;
+  border-color: var(--miss);
+  color: var(--miss);
+}
 .chip.money {
   background: #ffe08a;
 }
@@ -326,6 +331,10 @@ main {
   background: #bfe8c9;
   animation-delay: 180ms;
 }
+.pay span.combo {
+  background: #ffb36b;
+  animation-delay: 320ms;
+}
 .pay span.none {
   background: var(--cream);
 }
@@ -409,6 +418,54 @@ main {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+.review-stars {
+  font-size: 44px;
+  line-height: 1.1;
+  letter-spacing: 4px;
+  color: #e2a63a;
+  text-shadow: 0 3px 0 var(--ink);
+  margin: 4px 0 6px;
+  animation: pop 500ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.review-stars.bad {
+  color: var(--miss);
+}
+.review-next {
+  text-align: left;
+  margin: 0 auto 14px;
+  max-width: 380px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.review-next ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+}
+.overlay.ending {
+  border-color: var(--miss);
+  /* tucked to the left so the protest and the CLOSED sign stay visible */
+  left: max(16px, env(safe-area-inset-left, 0px));
+  top: auto;
+  bottom: 10px;
+  transform: none;
+  width: min(400px, 52%);
+  padding: 10px 16px 14px;
+}
+.ending .card-text {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.ending .sum-grid b {
+  font-size: 20px;
+}
+.ending .review-stars {
+  font-size: 28px;
+  margin: 2px 0;
+}
+.ending .card-title {
+  font-size: 26px;
+}
 .sum-list {
   list-style: none;
   margin: 0 0 14px;
@@ -490,6 +547,48 @@ main {
 }
 .ticket-text {
   min-width: 0;
+}
+.patience {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+.patience-track {
+  position: relative;
+  width: 96px;
+  height: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #efe2cc;
+  overflow: hidden;
+}
+.patience-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #2e9aa6;
+  transition: width 120ms linear;
+}
+.patience-secs {
+  font-weight: 800;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.ticket.urgent {
+  animation: shake 0.5s ease-in-out infinite;
+}
+.ticket.urgent .patience-fill {
+  background: var(--miss);
+}
+.ticket.urgent .patience-secs {
+  color: var(--miss);
+}
+@keyframes shake {
+  0%, 100% { transform: rotate(-1.5deg); }
+  25% { transform: rotate(-3deg) translateX(-2px); }
+  75% { transform: rotate(0deg) translateX(2px); }
 }
 .ticket-items {
   list-style: none;

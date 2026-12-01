@@ -165,20 +165,22 @@ function joinList(parts: string[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-export type Temper = 'grumpy' | 'soso' | 'cheerful' | 'delighted';
+export type Temper = 'furious' | 'grumpy' | 'soso' | 'cheerful' | 'delighted';
 
 export function temperFor(happiness: number): Temper {
+  if (happiness < 15) return 'furious';
   if (happiness < 35) return 'grumpy';
   if (happiness < 60) return 'soso';
   if (happiness < 80) return 'cheerful';
   return 'delighted';
 }
 
-export const TEMPER_LABEL: Record<Temper, string> = { grumpy: 'Grumpy', soso: 'So-so', cheerful: 'Cheerful', delighted: 'Delighted' };
-export const TEMPER_FACE: Record<Temper, string> = { grumpy: '😠', soso: '😐', cheerful: '🙂', delighted: '😄' };
+export const TEMPER_LABEL: Record<Temper, string> = { furious: 'Furious', grumpy: 'Grumpy', soso: 'So-so', cheerful: 'Cheerful', delighted: 'Delighted' };
+export const TEMPER_FACE: Record<Temper, string> = { furious: '😡', grumpy: '😠', soso: '😐', cheerful: '🙂', delighted: '😄' };
 
 /** The face they wear walking in. */
 export function arrivalMood(happiness: number): Mood {
+  // furious and grumpy both frown; the gauge shows how bad it is
   if (happiness < 35) return 'unhappy';
   if (happiness < 65) return 'neutral';
   return 'happy';
@@ -188,9 +190,18 @@ const shortPhrase = (item: OrderItem) =>
   item.isHalf ? `half ${item.def.name.toLowerCase()}` : `${item.target}g ${item.def.name.toLowerCase()}`;
 
 /** What they say when ordering. Grumpy customers are curt; happy ones chat. */
-export function orderLine(items: OrderItem[], seed: string, index: number, happiness = 60): string {
+export function orderLine(items: OrderItem[], seed: string, index: number, happiness = 60, critic = false): string {
   const rng = createRng(`${seed}:line:${index}`);
   const temper = temperFor(happiness);
+  if (critic) {
+    const list = joinList(items.map(itemPhrase));
+    return rng.pick([`I'm writing a review today. ${list[0].toUpperCase()}${list.slice(1)}. Precisely.`, `Food critic. I'll have ${list}, and I will be weighing it.`]);
+  }
+  if (temper === 'furious') {
+    const list = joinList(items.map(shortPhrase));
+    const cap = `${list[0].toUpperCase()}${list.slice(1)}`;
+    return rng.pick([`${cap}. NOW.`, `${cap}! Hurry up!`, `I've waited ages. ${cap}.`]);
+  }
   if (temper === 'grumpy') {
     const list = joinList(items.map(shortPhrase));
     const cap = `${list[0].toUpperCase()}${list.slice(1)}`;
@@ -235,6 +246,20 @@ const GRUMPY_REACTIONS: Record<Grade, string[]> = {
   miss: ['Unbelievable.', 'Useless.', "I'm never coming back."],
 };
 
+const FURIOUS_REACTIONS: Record<Grade, string[]> = {
+  perfect: ['...Fine.', 'Hmph.', 'Took you long enough.'],
+  great: ['Barely acceptable.', 'Ugh. Whatever.', "That's it?"],
+  ok: ['Terrible!', 'Are you kidding me?!', "I'm telling everyone about this."],
+  miss: ["This is a disgrace!", "I want to speak to the manager!", 'Worst shop in town!'],
+};
+
+const CRITIC_REACTIONS: Record<Grade, string[]> = {
+  perfect: ['Impeccable. Five stars in my notes.', 'Remarkable precision.'],
+  great: ['Competent. Noted.', 'Solid work. I will mention it.'],
+  ok: ['Disappointing.', 'Hm. Not up to standard.'],
+  miss: ['A sloppy experience. My readers will hear of this.', 'Unacceptable.'],
+};
+
 const SWEET_REACTIONS: Record<Grade, string[]> = {
   perfect: ['Oh, it\'s perfect! You\'re amazing!', 'Wonderful, thank you so much!', 'Exactly right! What a talent!'],
   great: ['Lovely, thank you!', 'That looks great!', 'Thanks so much, chef!'],
@@ -243,14 +268,22 @@ const SWEET_REACTIONS: Record<Grade, string[]> = {
 };
 
 /** What they say after being served, in their own temper. */
-export function reactionLine(grade: Grade, wrongName: string | null, seed: string, index: number, start = 60): string {
+export function reactionLine(grade: Grade, wrongName: string | null, seed: string, index: number, start = 60, critic = false): string {
   const rng = createRng(`${seed}:reaction:${index}`);
   const temper = temperFor(start);
+  if (critic && !wrongName) return rng.pick(CRITIC_REACTIONS[grade]);
   if (wrongName) {
     const name = wrongName.toLowerCase();
-    if (temper === 'grumpy') return rng.pick([`That's not ${name}. Wow.`, `${name[0].toUpperCase()}${name.slice(1)}. I said ${name}.`]);
+    if (temper === 'grumpy' || temper === 'furious') return rng.pick([`That's not ${name}. Wow.`, `I said ${name}!`]);
     return rng.pick([`That's not ${name}!`, `Um, I asked for ${name}...`]);
   }
-  const table = temper === 'grumpy' ? GRUMPY_REACTIONS : temper === 'delighted' ? SWEET_REACTIONS : REACTIONS;
+  const table =
+    temper === 'furious' ? FURIOUS_REACTIONS : temper === 'grumpy' ? GRUMPY_REACTIONS : temper === 'delighted' ? SWEET_REACTIONS : REACTIONS;
   return rng.pick(table[grade]);
+}
+
+export function walkOutLine(seed: string, index: number, happiness: number): string {
+  const rng = createRng(`${seed}:walkout:${index}`);
+  if (happiness < 35) return rng.pick(["Forget it! I'm leaving!", 'Too slow! Never again!', 'Unbelievable. I\'m out.']);
+  return rng.pick(["Sorry, I can't wait any longer.", "I'll come back another time...", 'I have to go, sorry!']);
 }
