@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buy, customersToday, newGame, nextDay, serve, todaysVisits, unlockedIngredients, STARTER_INGREDIENTS, type GameState } from '../src/game';
+import { buy, customersToday, migrate, newGame, nextDay, scoreItem, serve, todaysVisits, unlockedIngredients, STARTER_INGREDIENTS, type GameState } from '../src/game';
 import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type Pt } from '../src/geometry';
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
@@ -87,30 +87,62 @@ describe('shop progress', () => {
   });
 
   it('gives the same customers for the same save and day', () => {
-    const a = todaysVisits(fresh()).map((v) => [v.customer.name, v.item.def.id, v.item.target]);
-    const b = todaysVisits(fresh()).map((v) => [v.customer.name, v.item.def.id, v.item.target]);
-    expect(a).toEqual(b);
+    const sig = (st: GameState) => todaysVisits(st).map((v) => [v.customer.name, v.items.map((it) => [it.def.id, it.target])]);
+    expect(sig(fresh())).toEqual(sig(fresh()));
   });
 
-  it('only orders ingredients the shop has unlocked', () => {
+  it('only orders unlocked ingredients, never the same one twice in an order', () => {
     const s = fresh();
     for (let d = 0; d < 15; d++) {
       const ids = new Set(unlockedIngredients(s).map((x) => x.id));
       for (const v of todaysVisits(s)) {
-        expect(ids.has(v.item.def.id)).toBe(true);
-        expect(v.item.target).toBeGreaterThan(0);
-        expect(v.item.target).toBeLessThan(v.item.total);
+        expect(v.items.length).toBeGreaterThanOrEqual(1);
+        expect(v.items.length).toBeLessThanOrEqual(3);
+        expect(new Set(v.items.map((it) => it.def.id)).size).toBe(v.items.length);
+        for (const it of v.items) {
+          expect(ids.has(it.def.id)).toBe(true);
+          expect(it.target).toBeGreaterThan(0);
+          expect(it.target).toBeLessThan(it.total);
+        }
       }
       nextDay(s);
     }
   });
 
-  it('pays, tips and remembers satisfaction', () => {
+  it('often has customers ordering more than one thing', () => {
+    let multi = 0;
+    let total = 0;
+    for (let k = 0; k < 20; k++) {
+      const s = newGame(`seed-${k}`);
+      for (let d = 0; d < 5; d++) {
+        for (const v of todaysVisits(s)) {
+          total++;
+          if (v.items.length > 1) multi++;
+        }
+        nextDay(s);
+      }
+    }
+    expect(multi / total).toBeGreaterThan(0.4);
+  });
+
+  it('has at least one multi-item customer every day, and an easy first customer', () => {
+    for (let k = 0; k < 30; k++) {
+      const s = newGame(`seed-${k}`);
+      expect(todaysVisits(s)[0].items).toHaveLength(1);
+      for (let d = 0; d < 6; d++) {
+        expect(todaysVisits(s).some((v) => v.items.length > 1)).toBe(true);
+        nextDay(s);
+      }
+    }
+  });
+
+  it('pays and tips per item and averages satisfaction', () => {
     const s = fresh();
     const visit = todaysVisits(s)[0];
-    const r = serve(s, visit, visit.item.def, visit.item.total, visit.item.target);
-    expect(r.grade).toBe('perfect');
-    expect(r.paid).toBeGreaterThan(0);
+    const items = visit.items.map((it) => scoreItem(s, it, it.def, it.total, it.target));
+    const r = serve(s, items);
+    expect(items.every((it) => it.grade === 'perfect')).toBe(true);
+    expect(r.paid).toBe(items.reduce((sum, it) => sum + it.paid, 0));
     expect(r.tip).toBeGreaterThan(0);
     expect(s.money).toBe(r.paid + r.tip);
     expect(s.ratings).toEqual([100]);
@@ -118,12 +150,22 @@ describe('shop progress', () => {
 
   it('pays nothing for the wrong ingredient', () => {
     const s = fresh();
-    const visit = todaysVisits(s)[0];
-    const other = unlockedIngredients(s).find((d) => d.id !== visit.item.def.id)!;
-    const r = serve(s, visit, other, 300, visit.item.target);
+    const item = todaysVisits(s)[0].items[0];
+    const other = unlockedIngredients(s).find((d) => d.id !== item.def.id)!;
+    const r = scoreItem(s, item, other, 300, item.target);
     expect(r.wrongItem).toBe(true);
     expect(r.paid + r.tip).toBe(0);
     expect(r.satisfaction).toBe(0);
+  });
+
+  it('upgrades an old one-item-per-customer save', () => {
+    const old = { v: 1, seed: 'x', day: 3, money: 42, owned: ['fruit'], ratings: [100], started: true,
+      served: [{ ingredient: 'Steak', emoji: '🥩', paid: 6, tip: 3, satisfaction: 100, grade: 'perfect' }] };
+    const s = migrate(old)!;
+    expect(s.v).toBe(2);
+    expect(s.money).toBe(42);
+    expect(s.served[0].items).toHaveLength(1);
+    expect(s.served[0].paid).toBe(6);
   });
 
   it('buys upgrades only with enough money, and they unlock ingredients', () => {

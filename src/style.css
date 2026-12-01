@@ -248,6 +248,11 @@ main {
   line-height: 1.2;
   text-wrap: balance;
 }
+.result-row {
+  display: inline-block;
+  margin-right: 12px;
+  white-space: nowrap;
+}
 .bubble-sub {
   margin-top: 4px;
   color: var(--muted);
@@ -438,11 +443,54 @@ main {
 .ticket-text {
   min-width: 0;
 }
-.ticket-what {
+.ticket-items {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.ticket-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 18px;
-  line-height: 1.1;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.ticket-items li::before {
+  content: '○';
+  color: var(--muted);
+}
+.ticket-items li.active::before {
+  content: '▸';
+  color: var(--accent);
+}
+.ticket-items li.done {
+  color: var(--muted);
+}
+.ticket-items li.done span {
+  text-decoration: line-through;
+}
+.ticket-items li.done::before {
+  content: '✓';
+  color: var(--perfect);
+}
+.ticket-items em {
+  font-style: normal;
+  font-family: var(--font);
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.ticket-items li.done em {
+  color: var(--perfect);
+}
+.ticket-board {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
 }
 .ticket-who {
   font-size: 12px;
@@ -610,13 +658,7 @@ main {
   justify-content: space-between;
   align-items: center;
 }
-.reset-confirm {
-  margin-top: 12px !important;
-  font-size: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+
 
 /* ---------- rotate prompt ---------- */
 .rotate {

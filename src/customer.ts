@@ -46,14 +46,6 @@ export function customerFor(seed: string, index: number): Customer {
   };
 }
 
-export function moodFor(grade: Grade, wrongItem = false): Mood {
-  if (wrongItem) return 'unhappy';
-  if (grade === 'perfect') return 'delighted';
-  if (grade === 'great') return 'happy';
-  if (grade === 'ok') return 'neutral';
-  return 'unhappy';
-}
-
 // ---------- drawing (customer space: 260 x 320, head centre 130,118) ----------
 
 const line = `stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"`;
@@ -165,14 +157,35 @@ export function customerAvatar(c: Customer, mood: Mood): string {
 
 // ---------- what they say ----------
 
-export function orderLine(item: OrderItem, seed: string, index: number): string {
+const itemPhrase = (item: OrderItem) =>
+  item.isHalf ? `half a ${item.def.name.toLowerCase()}` : `${item.target}g of ${item.def.name.toLowerCase()}`;
+
+function joinList(parts: string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+export function orderLine(items: OrderItem[], seed: string, index: number): string {
   const rng = createRng(`${seed}:line:${index}`);
+  if (items.length > 1) {
+    const list = joinList(items.map(itemPhrase));
+    return rng.pick([`Can I get ${list}?`, `I'd like ${list}, please.`, `${list[0].toUpperCase()}${list.slice(1)}, thanks!`]);
+  }
+  const item = items[0];
   const name = item.def.name.toLowerCase();
   if (item.isHalf) {
     return rng.pick([`Could you cut this ${name} in half?`, `Half a ${name}, please.`, `Just half of a ${name}, thanks!`]);
   }
   const t = item.target;
   return rng.pick([`A ${t}g piece of ${name}, please!`, `Can I get ${t}g of ${name}?`, `I need exactly ${t}g of ${name}.`, `${t}g of ${name}, if you can.`]);
+}
+
+/** How a customer feels about the whole order (0..100 satisfaction). */
+export function moodForSatisfaction(satisfaction: number): Mood {
+  if (satisfaction >= 95) return 'delighted';
+  if (satisfaction >= 80) return 'happy';
+  if (satisfaction >= 50) return 'neutral';
+  return 'unhappy';
 }
 
 const REACTIONS: Record<Grade, string[]> = {
@@ -182,8 +195,9 @@ const REACTIONS: Record<Grade, string[]> = {
   miss: ["That's not what I ordered...", 'Are you sure about that?', 'Way off, chef!'],
 };
 
-export function reactionLine(grade: Grade, wrongItem: boolean, wantedName: string, seed: string, index: number): string {
+export function reactionLine(satisfaction: number, wrongName: string | null, seed: string, index: number): string {
   const rng = createRng(`${seed}:reaction:${index}`);
-  if (wrongItem) return rng.pick([`That's not ${wantedName.toLowerCase()}!`, `Um, I asked for ${wantedName.toLowerCase()}...`]);
+  if (wrongName) return rng.pick([`That's not ${wrongName.toLowerCase()}!`, `Um, I asked for ${wrongName.toLowerCase()}...`]);
+  const grade: Grade = satisfaction >= 95 ? 'perfect' : satisfaction >= 80 ? 'great' : satisfaction >= 50 ? 'ok' : 'miss';
   return rng.pick(REACTIONS[grade]);
 }

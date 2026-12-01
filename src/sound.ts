@@ -65,9 +65,32 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
-/** Call from the first user gesture so later sounds can play (browsers require it). */
+let unlocked = false;
+
+/**
+ * Call from user gestures so sounds can play. Phones only allow audio to start inside a
+ * tap's *end* (touchend / pointerup / click), not on pointerdown, so listen to those.
+ */
 export function unlockAudio(): void {
-  audio();
+  // iPhone: play through the ringer/silent switch like a game, not like a ringtone
+  const nav = navigator as Navigator & { audioSession?: { type: string } };
+  if (nav.audioSession) {
+    try {
+      nav.audioSession.type = 'playback';
+    } catch {
+      /* not supported */
+    }
+  }
+  const ac = audio();
+  if (!ac || unlocked) return;
+  // iOS Safari unlocks the context once something actually plays inside the gesture
+  const buf = ac.createBuffer(1, 1, 22050);
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  src.connect(ac.destination);
+  src.start(0);
+  if (ac.state === 'running') unlocked = true;
+  else void ac.resume().then(() => (unlocked = ac.state === 'running'));
 }
 
 interface ToneOpts {

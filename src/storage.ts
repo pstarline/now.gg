@@ -1,6 +1,6 @@
 // Saves the shop on the device. Every read/write is guarded: storage can be unavailable.
 
-import { newGame, type GameState } from './game';
+import { migrate, newGame, type GameState } from './game';
 
 const KEY = 'eyeball-chef:save';
 
@@ -8,8 +8,8 @@ export function loadGame(): GameState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s = JSON.parse(raw) as GameState;
-      if (s && s.v === 1) return s;
+      const s = migrate(JSON.parse(raw));
+      if (s) return s;
     }
   } catch {
     /* fall through to a new game */

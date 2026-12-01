@@ -1,6 +1,6 @@
 // Shop flow: home -> customer orders at the counter -> kitchen (pick, cut, weigh) -> serve -> ... -> closing summary -> upgrades.
 
-import { customerAvatar, customerGroup, moodFor, orderLine, reactionLine, type Mood } from './customer';
+import { customerAvatar, customerGroup, moodForSatisfaction, orderLine, reactionLine, type Mood } from './customer';
 import { Cutter, GRADE_COLOR } from './cutter';
 import {
   buy,
@@ -12,18 +12,20 @@ import {
   owns,
   pulledItem,
   rating,
+  scoreItem,
   serve,
   todaysVisits,
   unlockedIngredients,
   UPGRADES,
   type GameState,
+  type ServedItem,
   type Visit,
 } from './game';
 import type { IngredientDef } from './ingredients';
 import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
-import { GRADE_EMOJI, GRADE_LABEL, type Grade } from './scoring';
+import { GRADE_EMOJI, GRADE_LABEL } from './scoring';
 import { isMuted, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
@@ -39,8 +41,10 @@ const cutter = new Cutter($<HTMLCanvasElement>('board'));
 
 let state: GameState = loadGame();
 let visits: Visit[] = todaysVisits(state);
-let onBoard: { def: IngredientDef; item: OrderItem } | null = null;
-let weighed: number | null = null;
+// the ingredient on the board, and which of the customer's items it is for
+let onBoard: { def: IngredientDef; item: OrderItem; itemIndex: number } | null = null;
+// weighed results for each item of the current customer's order (null = not done yet)
+let prepared: (ServedItem | null)[] = [];
 let shopReturn: () => void = showHome;
 
 const money = (n: number) => `$${n}`;
@@ -112,8 +116,8 @@ function arrive(): void {
   renderScene('neutral', true);
   play('doorbell');
   $('bubble-name').textContent = visit.customer.name;
-  $('bubble-text').textContent = orderLine(visit.item, state.seed + state.day, visitIndex());
-  $('bubble-sub').textContent = `${visit.item.def.emoji} ${ticketLabel(visit.item)}`;
+  $('bubble-text').textContent = orderLine(visit.items, state.seed + state.day, visitIndex());
+  $('bubble-sub').textContent = visit.items.map((it) => `${it.def.emoji} ${ticketLabel(it)}`).join('  ·  ');
   window.setTimeout(() => {
     $('bubble').hidden = false;
     $('to-kitchen').hidden = false;
@@ -131,15 +135,30 @@ $('to-kitchen').addEventListener('click', showKitchen);
 
 // ---------- kitchen ----------
 
+const itemName = (it: OrderItem) =>
+  it.isHalf ? `Half a ${it.def.name.toLowerCase()}` : `${it.target}g ${it.def.name.toLowerCase()}`;
+
 function renderTicket(): void {
   const visit = currentVisit();
+  const rows = visit.items
+    .map((it, i) => {
+      const done = prepared[i];
+      const active = !done && onBoard?.itemIndex === i;
+      const mark = done ? `✓ ${Math.round(done.grams)}g` : active ? 'on board' : '';
+      return `<li class="${done ? 'done' : active ? 'active' : ''}"><span>${it.def.emoji} ${itemName(it)}</span><em>${mark}</em></li>`;
+    })
+    .join('');
+  const board = onBoard && !prepared[onBoard.itemIndex] ? `<div class="ticket-board">On board: whole ${onBoard.def.name.toLowerCase()}, ${onBoard.item.total}g</div>` : '';
   $('ticket').innerHTML = `
     <div class="avatar">${customerAvatar(visit.customer, 'neutral')}</div>
     <div class="ticket-text">
-      <div class="ticket-what">${visit.item.def.emoji} ${visit.item.isHalf ? `Half a ${visit.item.def.name.toLowerCase()}` : `${visit.item.target}g ${visit.item.def.name.toLowerCase()}`}</div>
-      <div class="ticket-who" id="ticket-who">for ${visit.customer.name}</div>
+      <div class="ticket-who">${visit.customer.name}'s order</div>
+      <ul class="ticket-items">${rows}</ul>
+      ${board}
     </div>`;
 }
+
+const nextUnfinished = () => prepared.findIndex((p) => p === null);
 
 function renderBins(): void {
   const locked = cutter.isCut;
@@ -151,15 +170,19 @@ function renderBins(): void {
     .join('');
 }
 
-function showKitchen(): void {
+function clearBoard(): void {
   onBoard = null;
-  weighed = null;
   $('serve-btn').hidden = true;
-  renderTicket();
-  show('kitchen');
   cutter.hint = null;
   cutter.load(null);
+  renderTicket();
   renderBins();
+}
+
+function showKitchen(): void {
+  prepared = currentVisit().items.map(() => null);
+  show('kitchen');
+  clearBoard();
 }
 
 $('bins').addEventListener('click', (e) => {
@@ -167,11 +190,16 @@ $('bins').addEventListener('click', (e) => {
   if (!btn || cutter.isCut) return;
   const def = unlockedIngredients(state).find((d) => d.id === btn.dataset.id);
   if (!def) return;
-  onBoard = { def, item: pulledItem(state, visitIndex(), def, currentVisit().item) };
-  cutter.hint = state.day === 1 && visitIndex() === 0 ? 'Drag all the way across to slice' : null;
+  const visit = currentVisit();
+  // the board serves whichever unfinished item matches; a wrong pick counts against the next one
+  const match = visit.items.findIndex((it, i) => !prepared[i] && it.def.id === def.id);
+  const itemIndex = match >= 0 ? match : nextUnfinished();
+  if (itemIndex < 0) return;
+  onBoard = { def, itemIndex, item: pulledItem(state, visitIndex(), itemIndex, def, visit.items[itemIndex]) };
+  cutter.hint = state.day === 1 && visitIndex() === 0 && itemIndex === 0 ? 'Drag all the way across to slice' : null;
   cutter.load(onBoard.item);
   play('pick');
-  $('ticket-who').textContent = `for ${currentVisit().customer.name} · on board: whole ${def.name.toLowerCase()} ${onBoard.item.total}g`;
+  renderTicket();
   renderBins();
 });
 
@@ -184,35 +212,46 @@ cutter.onLand = () => play('land');
 
 cutter.onWeighed = (grams) => {
   play('beep');
-  weighed = grams;
-  $('serve-btn').hidden = false;
+  if (!onBoard) return;
+  const visit = currentVisit();
+  prepared[onBoard.itemIndex] = scoreItem(state, visit.items[onBoard.itemIndex], onBoard.def, onBoard.item.total, grams);
+  const btn = $('serve-btn');
+  btn.textContent = nextUnfinished() >= 0 ? 'Next item →' : 'Serve →';
+  btn.hidden = false;
+  renderTicket();
 };
 
+const reactionSfx = (satisfaction: number): Sfx =>
+  satisfaction >= 95 ? 'perfect' : satisfaction >= 80 ? 'great' : satisfaction >= 50 ? 'ok' : 'bad';
+
 $('serve-btn').addEventListener('click', () => {
-  if (!onBoard || weighed === null) return;
+  if (!onBoard || !prepared[onBoard.itemIndex]) return;
+  if (nextUnfinished() >= 0) {
+    // bag this piece and clear the board for the next item on the ticket
+    play('click');
+    clearBoard();
+    return;
+  }
   const visit = currentVisit();
   const index = visitIndex();
-  const r = serve(state, visit, onBoard.def, onBoard.item.total, weighed);
+  const r = serve(state, prepared as ServedItem[]);
   persist();
   if (r.paid + r.tip > 0) play('coin');
-  window.setTimeout(() => play(r.wrongItem ? 'bad' : REACTION_SFX[r.grade]), r.paid + r.tip > 0 ? 380 : 0);
+  window.setTimeout(() => play(reactionSfx(r.satisfaction)), r.paid + r.tip > 0 ? 380 : 0);
 
   show('counter');
   hideCounterUi();
-  // the customer who was just served is at index - the scene shows them reacting
+  // the customer who was just served stays at the counter to react
   $('scene').innerHTML = sceneSvg({
-    customer: customerGroup(visit.customer, moodFor(r.grade, r.wrongItem)),
+    customer: customerGroup(visit.customer, moodForSatisfaction(r.satisfaction)),
     plants: owns(state, 'plants'),
     tipjar: owns(state, 'tipjar'),
     neon: owns(state, 'neon'),
   });
+  const wrong = r.items.find((it) => it.wrongItem);
   $('bubble-name').textContent = visit.customer.name;
-  $('bubble-text').textContent = reactionLine(r.grade, r.wrongItem, visit.item.def.name, state.seed + state.day, index);
-  const off = Math.round(r.errorGrams);
-  const sub = $('bubble-sub');
-  sub.innerHTML = r.wrongItem
-    ? `<b style="color:${GRADE_COLOR.miss}">🟥 Wrong ingredient</b> · they wanted ${visit.item.def.name.toLowerCase()}`
-    : `<b style="color:${GRADE_COLOR[r.grade]}">${GRADE_EMOJI[r.grade]} ${GRADE_LABEL[r.grade]}</b> · scale ${Math.round(r.grams)}g, ordered ${r.target}g${off ? ` (${off}g ${r.grams > r.target ? 'over' : 'under'})` : ''}`;
+  $('bubble-text').textContent = reactionLine(r.satisfaction, wrong ? wrong.ingredient : null, state.seed + state.day, index);
+  $('bubble-sub').innerHTML = r.items.length === 1 ? singleResult(r.items[0]) : r.items.map(itemResult).join('');
   $('bubble').hidden = false;
 
   const pay = $('pay');
@@ -228,6 +267,17 @@ $('serve-btn').addEventListener('click', () => {
   updateHud(r.paid + r.tip > 0);
 });
 
+function singleResult(it: ServedItem): string {
+  if (it.wrongItem) return `<b style="color:${GRADE_COLOR.miss}">🟥 Wrong ingredient</b> · they wanted ${it.ingredient.toLowerCase()}`;
+  const off = Math.round(it.errorGrams);
+  return `<b style="color:${GRADE_COLOR[it.grade]}">${GRADE_EMOJI[it.grade]} ${GRADE_LABEL[it.grade]}</b> · scale ${Math.round(it.grams)}g, ordered ${it.target}g${off ? ` (${off}g ${it.grams > it.target ? 'over' : 'under'})` : ''}`;
+}
+
+function itemResult(it: ServedItem): string {
+  const detail = it.wrongItem ? 'wrong item' : `${Math.round(it.grams)}g / ${it.target}g`;
+  return `<span class="result-row">${it.wrongItem ? '❌' : GRADE_EMOJI[it.grade]} ${it.emoji} ${detail}</span>`;
+}
+
 $('next-customer').addEventListener('click', () => {
   if (dayDone(state)) {
     play('closing');
@@ -235,7 +285,6 @@ $('next-customer').addEventListener('click', () => {
   } else arrive();
 });
 
-const REACTION_SFX: Record<Grade, Sfx> = { perfect: 'perfect', great: 'great', ok: 'ok', miss: 'bad' };
 
 // ---------- closing time ----------
 
@@ -252,8 +301,8 @@ function showSummary(): void {
   $('sum-rating').textContent = `${avg}%`;
   $('sum-list').innerHTML = served
     .map(
-      (r, i) => `<li><div class="avatar">${customerAvatar(visits[i].customer, moodFor(r.grade, r.wrongItem))}</div>
-        <span>${r.wrongItem ? '❌' : GRADE_EMOJI[r.grade]} ${r.emoji}</span></li>`,
+      (r, i) => `<li><div class="avatar">${customerAvatar(visits[i].customer, moodForSatisfaction(r.satisfaction))}</div>
+        <span>${r.items.map((it) => (it.wrongItem ? '❌' : GRADE_EMOJI[it.grade])).join('')}</span></li>`,
     )
     .join('');
   $('summary-card').hidden = false;
@@ -307,29 +356,35 @@ $('shop-list').addEventListener('click', (e) => {
 // ---------- help + reset ----------
 
 const help = $<HTMLDialogElement>('help');
+function showHelpPanel(reset: boolean): void {
+  $('help-body').hidden = reset;
+  $('reset-panel').hidden = !reset;
+}
 $('help-btn').addEventListener('click', () => {
-  $('reset-confirm').hidden = true;
+  showHelpPanel(false);
   help.showModal();
 });
 $('help-close').addEventListener('click', () => {
   help.close();
   markHelpSeen();
 });
-$('reset-btn').addEventListener('click', () => {
-  $('reset-confirm').hidden = false;
-});
+$('reset-btn').addEventListener('click', () => showHelpPanel(true));
+$('reset-cancel').addEventListener('click', () => showHelpPanel(false));
 $('reset-yes').addEventListener('click', () => {
   state = newGame();
   visits = todaysVisits(state);
   persist();
+  markHelpSeen();
   help.close();
   showHome();
 });
 
 // ---------- sound ----------
 
-// browsers only allow audio after a touch, so wake it on the first one
-document.addEventListener('pointerdown', unlockAudio, { capture: true });
+// browsers only allow audio to start at the end of a tap or on a key press
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+  document.addEventListener(type, unlockAudio, { capture: true, passive: true });
+}
 // a soft tick for every button that has no sound of its own
 const OWN_SOUND = new Set(['serve-btn', 'next-customer', 'sound-btn']);
 document.addEventListener('click', (e) => {
