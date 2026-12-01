@@ -53,7 +53,6 @@ const line = `stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-li
 function hair(c: Customer, back: boolean): string {
   const f = `fill="${c.hair}" ${line}`;
   if (back) {
-    if (c.hairStyle === 'bob') return `<path d="M56 158 C44 70 88 40 130 40 C172 40 216 70 204 158 Z" ${f}/>`;
     if (c.hairStyle === 'ponytail') return `<path d="M184 90 C230 96 238 156 214 196 C204 166 198 134 180 112Z" ${f}/>`;
     if (c.hairStyle === 'bun') return `<circle cx="130" cy="44" r="24" ${f}/>`;
     return '';
@@ -64,14 +63,20 @@ function hair(c: Customer, back: boolean): string {
     case 'bun':
       return `<path d="M64 116 C56 52 108 38 138 42 C182 46 206 78 196 118 C186 94 168 82 150 86 C124 92 100 80 90 74 C78 86 70 100 64 116Z" ${f}/>`;
     case 'curly': {
-      const bumps = Array.from({ length: 9 }, (_, i) => {
+      // one silhouette: draw every curl and the crown thick in ink first, then fill them all,
+      // so the outline wraps the whole head of hair with no lines inside it
+      const curls = Array.from({ length: 9 }, (_, i) => {
         const a = Math.PI * (1.05 + (0.9 * i) / 8);
-        return `<circle cx="${(130 + 62 * Math.cos(a)).toFixed(1)}" cy="${(116 + 62 * Math.sin(a)).toFixed(1)}" r="20" ${f}/>`;
+        return `<circle cx="${(130 + 62 * Math.cos(a)).toFixed(1)}" cy="${(116 + 62 * Math.sin(a)).toFixed(1)}" r="20"/>`;
       }).join('');
-      return `${bumps}<path d="M68 114 C62 36 198 36 192 114 C168 94 92 94 68 114Z" fill="${c.hair}"/>`;
+      const crown = '<path d="M66 116 C60 34 200 34 194 116 C176 92 152 80 130 80 C108 80 84 92 66 116Z"/>';
+      return `<g fill="${INK}" stroke="${INK}" stroke-width="8" stroke-linejoin="round">${curls}${crown}</g>
+        <g fill="${c.hair}">${curls}${crown}</g>`;
     }
     case 'bob':
-      return `<path d="M64 120 C60 60 100 44 132 46 C170 48 200 72 196 120 C180 96 160 86 140 88 C118 92 96 88 84 84 C74 96 68 108 64 120Z" ${f}/>`;
+      // one outlined shape framing the face: crown on top, straight sides down to the jaw,
+      // and the inner curve is the hairline
+      return `<path d="M54 162 C42 70 86 38 130 38 C174 38 218 70 206 162 L182 162 C184 132 180 114 174 102 C164 86 148 78 130 78 C112 78 96 86 86 102 C80 114 76 132 78 162 Z" ${f}/>`;
     case 'cap':
       // a baseball cap facing forward: the crown covers the whole top of the head,
       // the visor curves over the forehead and stops above the eyebrows
@@ -139,8 +144,8 @@ export function customerGroup(c: Customer, mood: Mood): string {
     <path d="M18 320 C22 250 50 214 96 206 L164 206 C210 214 238 250 242 320 Z" fill="${c.shirt}" ${line}/>
     <g clip-path="url(#${id}b)"><path d="M196 214 C230 240 244 280 246 324 L190 324 C196 286 200 248 196 214Z" fill="#000" opacity=".12"/></g>
     <path d="M100 208 Q130 240 160 208" fill="none" ${line}/>
-    <circle cx="64" cy="126" r="13" fill="${c.skin}" ${line}/>
-    <circle cx="196" cy="126" r="13" fill="${c.skin}" ${line}/>
+    ${c.hairStyle === 'bob' ? '' : `<circle cx="64" cy="126" r="13" fill="${c.skin}" ${line}/>
+    <circle cx="196" cy="126" r="13" fill="${c.skin}" ${line}/>`}
     <circle cx="130" cy="118" r="66" fill="${c.skin}" ${line}/>
     <g clip-path="url(#${id})"><ellipse cx="190" cy="136" rx="42" ry="80" fill="#6E3214" opacity=".12"/></g>
     ${blush}
