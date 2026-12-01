@@ -9,7 +9,7 @@
     <meta name="claude:viewport-fit-sides" content="cover" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Jua&family=Nunito:wght@600;700;800&display=swap" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -18,12 +18,12 @@
         <div class="hud-brand"><span aria-hidden="true">🔪</span> Eyeball Chef</div>
         <div class="hud-stats">
           <span class="chip" id="hud-day">Day 1</span>
-          <span class="chip" id="hud-served" title="Customers served">👤 0/3</span>
-          <span class="chip" id="hud-rating" title="Customer satisfaction">😊 –</span>
-          <span class="chip money" id="hud-money" title="Money">$0</span>
+          <span class="chip" id="hud-served" data-i18n-title="hud.served">👤 0/3</span>
+          <span class="chip" id="hud-rating">😊 –</span>
+          <span class="chip money" id="hud-money" data-i18n-title="hud.money">$0</span>
         </div>
         <button id="sound-btn" class="icon-btn" aria-label="Turn sound off">🔊</button>
-        <button id="help-btn" class="icon-btn" aria-label="How to play">?</button>
+        <button id="help-btn" class="icon-btn" data-i18n-aria="help.aria">?</button>
       </header>
 
       <main>
@@ -40,7 +40,7 @@
           <div id="pay" class="pay" hidden></div>
 
           <div class="counter-actions">
-            <button id="to-kitchen" class="btn primary" hidden>To the kitchen →</button>
+            <button id="to-kitchen" class="btn primary" data-i18n="counter.toKitchen" hidden>To the kitchen →</button>
             <button id="next-customer" class="btn primary" hidden>Next customer</button>
           </div>
 
@@ -50,21 +50,25 @@
             <p class="card-text" id="home-text">Customers want their food cut to the gram. Trust your eye.</p>
             <div class="card-actions">
               <button id="open-btn" class="btn primary">Open the shop</button>
-              <button id="home-shop-btn" class="btn ghost">Upgrades</button>
+              <button id="home-shop-btn" class="btn ghost" data-i18n="home.upgrades">Upgrades</button>
+            </div>
+            <div class="lang-switch" role="group" aria-label="Language">
+              <button class="lang-btn" data-lang="en">English</button>
+              <button class="lang-btn" data-lang="ko">한국어</button>
             </div>
           </div>
 
           <div id="summary-card" class="card overlay wide" hidden>
             <div class="card-eyebrow" id="sum-day">Day 1 complete</div>
-            <h2 class="card-title">Closing time!</h2>
+            <h2 class="card-title" data-i18n="sum.title">Closing time!</h2>
             <div class="sum-grid">
-              <div><b id="sum-earned">$0</b><span>Earned</span></div>
-              <div><b id="sum-tips">$0</b><span>Tips</span></div>
-              <div><b id="sum-rating">–</b><span>Satisfaction</span></div>
+              <div><b id="sum-earned">$0</b><span data-i18n="sum.earned">Earned</span></div>
+              <div><b id="sum-tips">$0</b><span data-i18n="sum.tips">Tips</span></div>
+              <div><b id="sum-rating">–</b><span data-i18n="sum.mood">Satisfaction</span></div>
             </div>
             <ul id="sum-list" class="sum-list"></ul>
             <div class="card-actions">
-              <button id="sum-shop-btn" class="btn ghost">Upgrades</button>
+              <button id="sum-shop-btn" class="btn ghost" data-i18n="home.upgrades">Upgrades</button>
               <button id="next-day-btn" class="btn primary">Next day →</button>
             </div>
           </div>
@@ -75,18 +79,18 @@
             <p class="card-text" id="review-text"></p>
             <div class="review-next" id="review-next"></div>
             <div class="card-actions">
-              <button id="review-go" class="btn primary">Start the new week →</button>
+              <button id="review-go" class="btn primary" data-i18n="review.go">Start the new week →</button>
             </div>
           </div>
 
           <div id="ending-card" class="card overlay wide ending" hidden>
-            <div class="card-eyebrow">The shop is closed</div>
+            <div class="card-eyebrow" data-i18n="ending.eyebrow">The shop is closed</div>
             <div class="review-stars bad" id="ending-stars">★★☆☆☆</div>
-            <h2 class="card-title">Customers protested</h2>
+            <h2 class="card-title" data-i18n="ending.title">Customers protested</h2>
             <p class="card-text" id="ending-text"></p>
             <div class="sum-grid" id="ending-stats"></div>
             <div class="card-actions">
-              <button id="new-shop-btn" class="btn primary">Open a new shop</button>
+              <button id="new-shop-btn" class="btn primary" data-i18n="ending.new">Open a new shop</button>
             </div>
           </div>
         </section>
@@ -100,7 +104,7 @@
               <button id="serve-btn" class="btn primary serve" hidden>Serve →</button>
             </div>
             <aside class="pantry">
-              <div class="pantry-title">Pantry</div>
+              <div class="pantry-title" data-i18n="kitchen.pantry">Pantry</div>
               <div id="bins" class="bins"></div>
             </aside>
           </div>
@@ -109,9 +113,9 @@
         <!-- Upgrades -->
         <section id="screen-shop" class="screen shop">
           <div class="shop-head">
-            <h2>Upgrades</h2>
+            <h2 data-i18n="shop.title">Upgrades</h2>
             <span class="chip money" id="shop-money">$0</span>
-            <button id="shop-back" class="btn primary small">Done</button>
+            <button id="shop-back" class="btn primary small" data-i18n="shop.done">Done</button>
           </div>
           <div id="shop-list" class="shop-list"></div>
         </section>
@@ -119,33 +123,40 @@
 
       <dialog id="help" class="help">
         <div id="help-body">
-          <h2 tabindex="-1" autofocus>How to play</h2>
-          <p>🧑‍🍳 A customer comes to the counter and asks for food by weight. Some want two or three things.</p>
-          <p>😠 Watch their mood gauge: grumpy customers judge strictly but tip big; happy ones are easygoing.</p>
-          <p>🧺 In the kitchen, pick each ingredient from the pantry.</p>
-          <p>🔪 Drag the knife all the way across it. It cuts exactly where you drag.</p>
-          <p>⚖️ Tap the piece to serve. The scale shows how close you got, and the customer pays and tips.</p>
-          <p>⏳ Be quick: customers leave without paying when their patience runs out.</p>
-          <p>⭐ Every 7 days the shop gets a star review. Below 4 stars, customers protest and the shop closes.</p>
-          <p class="legend">🟩 within 1% &nbsp; 🟨 within 5% &nbsp; 🟧 within 10% &nbsp; 🟥 more</p>
+          <div class="help-top">
+            <h2 tabindex="-1" autofocus data-i18n="help.title">How to play</h2>
+            <div class="lang-switch" role="group" aria-label="Language">
+              <span data-i18n="lang.label">Language</span>
+              <button class="lang-btn" data-lang="en">English</button>
+              <button class="lang-btn" data-lang="ko">한국어</button>
+            </div>
+          </div>
+          <p data-i18n="help.p1"></p>
+          <p data-i18n="help.p2"></p>
+          <p data-i18n="help.p3"></p>
+          <p data-i18n="help.p4"></p>
+          <p data-i18n="help.p5"></p>
+          <p data-i18n="help.p6"></p>
+          <p data-i18n="help.p7"></p>
+          <p class="legend" data-i18n="help.legend"></p>
           <div class="help-actions">
-            <button id="help-close" class="btn primary">Let's cook</button>
-            <button id="reset-btn" class="btn ghost small">Start over</button>
+            <button id="help-close" class="btn primary" data-i18n="help.close">Let's cook</button>
+            <button id="reset-btn" class="btn ghost small" data-i18n="help.reset">Start over</button>
           </div>
         </div>
         <div id="reset-panel" hidden>
-          <h2>Start over?</h2>
-          <p>This erases your shop: money, upgrades and days played. You can't undo it.</p>
+          <h2 data-i18n="reset.title">Start over?</h2>
+          <p data-i18n="reset.text"></p>
           <div class="help-actions">
-            <button id="reset-cancel" class="btn ghost">Keep my shop</button>
-            <button id="reset-yes" class="btn danger">Erase and start over</button>
+            <button id="reset-cancel" class="btn ghost" data-i18n="reset.cancel">Keep my shop</button>
+            <button id="reset-yes" class="btn danger" data-i18n="reset.yes">Erase and start over</button>
           </div>
         </div>
       </dialog>
 
       <div id="rotate" class="rotate">
         <div class="rotate-icon" aria-hidden="true">📱</div>
-        <p>Turn your phone sideways to play</p>
+        <p data-i18n="rotate">Turn your phone sideways to play</p>
       </div>
     </div>
     <script type="module" src="./src/main.ts"></script>

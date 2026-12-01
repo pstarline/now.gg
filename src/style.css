@@ -13,8 +13,8 @@
   --great: #d9a514;
   --ok: #eb8226;
   --miss: #d6433a;
-  --font: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  --font: 'Nunito', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --font-display: 'Fredoka', 'Jua', ui-rounded, 'SF Pro Rounded', system-ui, 'Apple SD Gothic Neo', sans-serif;
   color-scheme: light;
 }
 
@@ -810,6 +810,42 @@ main {
 .help .muted {
   color: var(--muted);
   font-size: 14px;
+}
+.help-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.help-top h2 {
+  margin: 0 !important;
+}
+.lang-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.card .lang-switch {
+  margin-top: 12px;
+}
+.lang-btn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font: 800 13px var(--font);
+  cursor: pointer;
+}
+.lang-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--cream);
 }
 .help-actions {
   display: flex;

@@ -9,7 +9,6 @@ import {
   orderLine,
   reactionLine,
   TEMPER_FACE,
-  TEMPER_LABEL,
   temperFor,
   walkOutLine,
   type Mood,
@@ -43,11 +42,12 @@ import {
   type ServedItem,
   type Visit,
 } from './game';
+import { getLang, ingredientName, setLang, t, upgradeText, type Key, type Lang } from './i18n';
 import type { IngredientDef } from './ingredients';
 import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
-import { GRADE_EMOJI, GRADE_LABEL, type Grade } from './scoring';
+import { GRADE_EMOJI, type Grade } from './scoring';
 import { isMuted, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
@@ -69,6 +69,8 @@ let onBoard: { def: IngredientDef; item: OrderItem; itemIndex: number } | null =
 // weighed results for each item of the current customer's order (null = not done yet)
 let prepared: (ServedItem | null)[] = [];
 let shopReturn: () => void = showHome;
+// repaints whatever is on screen in the current language (set by each screen)
+let refresh: () => void = () => {};
 
 const money = (n: number) => `$${n}`;
 const visitIndex = () => state.served.length;
@@ -86,12 +88,12 @@ function persist(): void {
 // ---------- HUD ----------
 
 function updateHud(bumpMoney = false): void {
-  $('hud-day').textContent = `Week ${weekOf(state.day)} · Day ${state.day}`;
+  $('hud-day').textContent = t('hud.day', { w: weekOf(state.day), d: state.day });
   $('hud-served').textContent = `👤 ${state.served.length}/${customersToday(state)}`;
   const est = weekStarsSoFar(state);
   const chip = $('hud-rating');
   chip.textContent = est === null ? '⭐ –' : `⭐ ${est}`;
-  chip.title = est === null ? 'This week’s rating' : `This week so far: ${stars(est)} (need ${PASSING_STARS} to stay open)`;
+  chip.title = est === null ? t('hud.rating') : t('hud.ratingSoFar', { stars: stars(est), need: PASSING_STARS });
   chip.classList.toggle('warn', est !== null && est < PASSING_STARS);
   const m = $('hud-money');
   m.textContent = money(state.money);
@@ -125,36 +127,29 @@ function renderScene(mood?: Mood, arriving = false, visit: Visit | undefined = c
 
 // ---------- happiness gauge ----------
 
-const GRADING_HINT = {
-  furious: 'strictest grading · huge tips',
-  grumpy: 'strict grading · big tips',
-  soso: 'normal grading',
-  cheerful: 'easygoing',
-  delighted: 'very easygoing',
-};
-
 function gaugeHtml(happiness: number, hint = false, critic = false): string {
-  const t = temperFor(happiness);
-  const note = critic ? 'food critic · very strict · counts double' : GRADING_HINT[t];
-  return `<span class="gauge-face">${critic ? '🧐' : TEMPER_FACE[t]}</span>
+  const tp = temperFor(happiness);
+  const label = critic ? t('temper.critic') : t(`temper.${tp}` as Key);
+  const note = critic ? t('grading.critic') : t(`grading.${tp}` as Key);
+  return `<span class="gauge-face">${critic ? '🧐' : TEMPER_FACE[tp]}</span>
     <span class="gauge-track"><span class="gauge-fill" style="width:${happiness}%;background:${gaugeColor(happiness)}"></span></span>
-    <span class="gauge-label">${critic ? 'Critic' : TEMPER_LABEL[t]}${hint ? ` · ${note}` : ''}</span>`;
+    <span class="gauge-label">${label}${hint ? ` · ${note}` : ''}</span>`;
 }
 
 const gaugeColor = (h: number) => `hsl(${Math.round(h * 1.15)}, 72%, 48%)`;
 
 /** Slide the gauge to a new value (the CSS transition does the animation). */
 function moveGauge(el: HTMLElement, happiness: number): void {
-  const t = temperFor(happiness);
+  const tp = temperFor(happiness);
   const fill = el.querySelector<HTMLElement>('.gauge-fill');
   if (fill) {
     fill.style.width = `${happiness}%`;
     fill.style.background = gaugeColor(happiness);
   }
   const face = el.querySelector('.gauge-face');
-  if (face) face.textContent = TEMPER_FACE[t];
+  if (face) face.textContent = TEMPER_FACE[tp];
   const label = el.querySelector('.gauge-label');
-  if (label) label.textContent = TEMPER_LABEL[t];
+  if (label) label.textContent = t(`temper.${tp}` as Key);
 }
 
 const COUNTER_UI = ['bubble', 'pay', 'to-kitchen', 'next-customer', 'home-card', 'summary-card', 'review-card', 'ending-card'];
@@ -169,13 +164,15 @@ function showHome(): void {
   renderScene();
   const midDay = state.served.length > 0;
   const week = weekOf(state.day);
-  $('home-day').textContent = `Week ${week} · Day ${state.day}`;
+  $('home-day').textContent = t('hud.day', { w: week, d: state.day });
+  const left = 7 - ((state.day - 1) % 7);
   $('home-text').textContent = midDay
-    ? `${customersToday(state) - state.served.length} customers are still waiting.`
+    ? t('home.waiting', { n: customersToday(state) - state.served.length })
     : state.day === 1
-      ? 'Customers want their food cut to the gram. Keep them happy: every 7 days the shop gets a star review.'
-      : `${customersToday(state)} customers are coming today. Weekly review in ${7 - ((state.day - 1) % 7)} day${(state.day - 1) % 7 === 6 ? '' : 's'}.`;
-  $('open-btn').textContent = midDay ? 'Keep serving' : 'Open the shop';
+      ? t('home.first')
+      : t(left === 1 ? 'home.todayLast' : 'home.today', { n: customersToday(state), d: left });
+  $('open-btn').textContent = midDay ? t('home.keep') : t('home.open');
+  refresh = showHome;
   $('home-shop-btn').hidden = midDay; // upgrades change who comes in, so only between days
   $('home-card').hidden = false;
   updateHud();
@@ -187,15 +184,24 @@ function arrive(): void {
   hideCounterUi();
   renderScene(arrivalMood(visit.happiness), true);
   play('doorbell');
-  $('bubble-name').textContent = visit.critic ? `🧐 Food critic · ${visit.customer.name}` : visit.customer.name;
-  $('bubble-gauge').innerHTML = gaugeHtml(visit.happiness, true, visit.critic);
-  $('bubble-text').textContent = orderLine(visit.items, state.seed + state.day, visitIndex(), visit.happiness, visit.critic);
-  $('bubble-sub').textContent = `${visit.items.map((it) => `${it.def.emoji} ${ticketLabel(it)}`).join('  ·  ')}   ⏳ ${visit.patience}s`;
+  fillOrderBubble(visit);
+  refresh = () => {
+    renderScene(arrivalMood(visit.happiness), false);
+    fillOrderBubble(visit);
+    $('to-kitchen').textContent = t('counter.toKitchen');
+  };
   window.setTimeout(() => {
     $('bubble').hidden = false;
     $('to-kitchen').hidden = false;
   }, 450);
   updateHud();
+}
+
+function fillOrderBubble(visit: Visit): void {
+  $('bubble-name').textContent = visit.critic ? t('bubble.critic', { name: visit.customer.name }) : visit.customer.name;
+  $('bubble-gauge').innerHTML = gaugeHtml(visit.happiness, true, visit.critic);
+  $('bubble-text').textContent = orderLine(visit.items, state.seed + state.day, visitIndex(), visit.happiness, visit.critic);
+  $('bubble-sub').textContent = `${visit.items.map((it) => `${it.def.emoji} ${ticketLabel(it)}`).join('  ·  ')}   ⏳ ${visit.patience}s`;
 }
 
 $('open-btn').addEventListener('click', () => {
@@ -255,8 +261,13 @@ function renderPatience(): void {
 
 // ---------- kitchen ----------
 
+const ingName = (id: string, english: string) => {
+  const n = ingredientName(id, english);
+  return getLang() === 'en' ? n.toLowerCase() : n;
+};
+
 const itemName = (it: OrderItem) =>
-  it.isHalf ? `Half a ${it.def.name.toLowerCase()}` : `${it.target}g ${it.def.name.toLowerCase()}`;
+  it.isHalf ? t('ticket.half', { name: ingName(it.def.id, it.def.name) }) : t('ticket.piece', { t: it.target, name: ingName(it.def.id, it.def.name) });
 
 function renderTicket(): void {
   const visit = currentVisit();
@@ -264,17 +275,17 @@ function renderTicket(): void {
     .map((it, i) => {
       const done = prepared[i];
       const active = !done && onBoard?.itemIndex === i;
-      const mark = done ? `✓ ${Math.round(done.grams)}g` : active && onBoard ? `on board · whole ${onBoard.item.total}g` : '';
+      const mark = done ? `✓ ${Math.round(done.grams)}g` : active && onBoard ? t('ticket.onBoard', { g: onBoard.item.total }) : '';
       return `<li class="${done ? 'done' : active ? 'active' : ''}"><span>${it.def.emoji} ${itemName(it)}</span><em>${mark}</em></li>`;
     })
     .join('');
   // a wrong pick is not any item's match, so say what is actually on the board
   const wrongPick = onBoard && !prepared[onBoard.itemIndex] && onBoard.def.id !== visit.items[onBoard.itemIndex].def.id;
-  const board = wrongPick ? `<div class="ticket-board">On board: whole ${onBoard!.def.name.toLowerCase()}, ${onBoard!.item.total}g</div>` : '';
+  const board = wrongPick ? `<div class="ticket-board">${t('ticket.wrongBoard', { name: ingName(onBoard!.def.id, onBoard!.def.name), g: onBoard!.item.total })}</div>` : '';
   $('ticket').innerHTML = `
     <div class="ticket-head">
       <div class="avatar">${customerAvatar(visit.customer, arrivalMood(visit.happiness))}</div>
-      <div class="ticket-who">${visit.critic ? '🧐 Critic ' : ''}${visit.customer.name}'s order</div>
+      <div class="ticket-who">${visit.critic ? `${t('ticket.critic')} ` : ''}${t('ticket.order', { name: visit.customer.name })}</div>
       <div class="gauge small">${gaugeHtml(visit.happiness, true, visit.critic)}</div>
       <div class="patience"><span aria-hidden="true">⏳</span><span class="patience-track"><span id="patience-fill" class="patience-fill"></span></span><span id="patience-secs" class="patience-secs"></span></div>
     </div>
@@ -296,7 +307,7 @@ function renderBins(): void {
   $('bins').innerHTML = unlockedIngredients(state)
     .map(
       (d) => `<button class="bin${onBoard?.def.id === d.id ? ' on-board' : ''}" data-id="${d.id}" ${locked ? 'disabled' : ''}>
-        <img src="${ingredientThumb(d)}" alt="" /><span>${d.name}</span></button>`,
+        <img src="${ingredientThumb(d)}" alt="" /><span>${ingredientName(d.id, d.name)}</span></button>`,
     )
     .join('');
 }
@@ -317,6 +328,12 @@ function showKitchen(): void {
   $('ticket').classList.remove('urgent');
   clearBoard();
   startPatience(visit.patience);
+  refresh = () => {
+    renderTicket();
+    renderBins();
+    cutter.refresh();
+    if (onBoard && prepared[onBoard.itemIndex]) $('serve-btn').textContent = nextUnfinished() >= 0 ? t('kitchen.nextItem') : t('kitchen.serve');
+  };
 }
 
 $('bins').addEventListener('click', (e) => {
@@ -330,7 +347,7 @@ $('bins').addEventListener('click', (e) => {
   const itemIndex = match >= 0 ? match : nextUnfinished();
   if (itemIndex < 0) return;
   onBoard = { def, itemIndex, item: pulledItem(state, visitIndex(), itemIndex, def, visit.items[itemIndex]) };
-  cutter.hint = state.day === 1 && visitIndex() === 0 && itemIndex === 0 ? 'Drag all the way across to slice' : null;
+  cutter.hint = state.day === 1 && visitIndex() === 0 && itemIndex === 0 ? t('hint.first') : null;
   cutter.load(onBoard.item);
   play('pick');
   renderTicket();
@@ -350,7 +367,7 @@ cutter.onWeighed = (grams) => {
   const visit = currentVisit();
   prepared[onBoard.itemIndex] = scoreItem(state, visit.items[onBoard.itemIndex], onBoard.def, onBoard.item.total, grams, visit.happiness, visit.critic);
   const btn = $('serve-btn');
-  btn.textContent = nextUnfinished() >= 0 ? 'Next item →' : 'Serve →';
+  btn.textContent = nextUnfinished() >= 0 ? t('kitchen.nextItem') : t('kitchen.serve');
   btn.hidden = false;
   renderTicket();
 };
@@ -377,8 +394,12 @@ $('serve-btn').addEventListener('click', () => {
   if (r.bonus > 0) window.setTimeout(() => play('combo'), 200);
   window.setTimeout(() => play(wrong ? 'bad' : REACTION_SFX[grade]), earned ? 380 : 0);
 
-  showReaction(visit, r, reactionLine(grade, wrong ? wrong.ingredient : null, state.seed + state.day, index, r.start, visit.critic));
-  $('bubble-sub').innerHTML = r.items.length === 1 ? singleResult(r.items[0]) : r.items.map(itemResult).join('');
+  showReaction(
+    visit,
+    r,
+    () => reactionLine(grade, wrong ? { id: wrong.wanted, name: wrong.ingredient } : null, state.seed + state.day, index, r.start, visit.critic),
+    () => (r.items.length === 1 ? singleResult(r.items[0]) : r.items.map(itemResult).join('')),
+  );
 });
 
 /** The customer gave up waiting: they leave without paying, and much grumpier. */
@@ -388,43 +409,54 @@ function customerWalksOut(): void {
   const r = walkOut(state, prepared.filter((p): p is ServedItem => p !== null), visit);
   persist();
   play('walkout');
-  showReaction(visit, r, walkOutLine(state.seed + state.day, index, visit.happiness));
-  $('bubble-sub').innerHTML = `<b style="color:${GRADE_COLOR.miss}">⏳ Ran out of patience</b> · they left without paying`;
+  showReaction(
+    visit,
+    r,
+    () => walkOutLine(state.seed + state.day, index, visit.happiness),
+    () => `<b style="color:${GRADE_COLOR.miss}">${t('result.walkout')}</b> · ${t('result.walkoutSub')}`,
+  );
 }
 
-function showReaction(visit: Visit, r: Served, line: string): void {
+function showReaction(visit: Visit, r: Served, line: () => string, sub: () => string): void {
   show('counter');
   hideCounterUi();
   // the customer stays at the counter to react
   renderScene(moodForSatisfaction(r.satisfaction), false, visit);
-  $('bubble-name').textContent = visit.critic ? `🧐 Food critic · ${visit.customer.name}` : visit.customer.name;
   const gauge = $('bubble-gauge');
   gauge.innerHTML = gaugeHtml(r.start);
   window.setTimeout(() => moveGauge(gauge, r.satisfaction), 350);
-  $('bubble-text').textContent = line;
+  const fillTexts = () => {
+    $('bubble-name').textContent = visit.critic ? t('bubble.critic', { name: visit.customer.name }) : visit.customer.name;
+    $('bubble-text').textContent = line();
+    $('bubble-sub').innerHTML = sub();
+    const parts: string[] = [];
+    if (r.paid) parts.push(`<span>+${money(r.paid)}</span>`);
+    if (r.tip) parts.push(`<span class="tip">${t('pay.tip', { m: money(r.tip) })}</span>`);
+    if (r.bonus) parts.push(`<span class="combo">${t('pay.combo', { n: r.combo, m: money(r.bonus) })}</span>`);
+    $('pay').innerHTML = parts.length ? parts.join('') : `<span class="none">${t('pay.none')}</span>`;
+    $('next-customer').textContent = dayDone(state) ? t('counter.close') : t('counter.next');
+  };
+  fillTexts();
   $('bubble').hidden = false;
-
-  const parts: string[] = [];
-  if (r.paid) parts.push(`<span>+${money(r.paid)}</span>`);
-  if (r.tip) parts.push(`<span class="tip">+${money(r.tip)} tip</span>`);
-  if (r.bonus) parts.push(`<span class="combo">🔥 Combo x${r.combo} +${money(r.bonus)}</span>`);
-  $('pay').innerHTML = parts.length ? parts.join('') : `<span class="none">No charge</span>`;
   $('pay').hidden = false;
-
-  const next = $('next-customer');
-  next.textContent = dayDone(state) ? 'Close the shop' : 'Next customer';
-  next.hidden = false;
+  $('next-customer').hidden = false;
+  refresh = () => {
+    renderScene(moodForSatisfaction(r.satisfaction), false, visit);
+    moveGauge(gauge, r.satisfaction);
+    fillTexts();
+  };
   updateHud(r.paid + r.tip + r.bonus > 0);
 }
 
 function singleResult(it: ServedItem): string {
-  if (it.wrongItem) return `<b style="color:${GRADE_COLOR.miss}">🟥 Wrong ingredient</b> · they wanted ${it.ingredient.toLowerCase()}`;
+  if (it.wrongItem) return `<b style="color:${GRADE_COLOR.miss}">${t('result.wrong')}</b> · ${t('result.wanted', { name: ingName(it.wanted, it.ingredient) })}`;
   const off = Math.round(it.errorGrams);
-  return `<b style="color:${GRADE_COLOR[it.grade]}">${GRADE_EMOJI[it.grade]} ${GRADE_LABEL[it.grade]}</b> · scale ${Math.round(it.grams)}g, ordered ${it.target}g${off ? ` (${off}g ${it.grams > it.target ? 'over' : 'under'})` : ''}`;
+  const diff = off ? ` ${t(it.grams > it.target ? 'result.over' : 'result.under', { n: off })}` : '';
+  return `<b style="color:${GRADE_COLOR[it.grade]}">${GRADE_EMOJI[it.grade]} ${t(`grade.${it.grade}` as Key)}</b> · ${t('result.scale', { g: Math.round(it.grams), t: it.target })}${diff}`;
 }
 
 function itemResult(it: ServedItem): string {
-  const detail = it.wrongItem ? 'wrong item' : `${Math.round(it.grams)}g / ${it.target}g`;
+  const detail = it.wrongItem ? t('result.wrongItem') : `${Math.round(it.grams)}g / ${it.target}g`;
   return `<span class="result-row">${it.wrongItem ? '❌' : GRADE_EMOJI[it.grade]} ${it.emoji} ${detail}</span>`;
 }
 
@@ -444,7 +476,7 @@ function showSummary(): void {
   const served = state.served;
   const tips = served.reduce((s, r) => s + r.tip + r.bonus, 0);
   const avg = served.length ? Math.round(served.reduce((s, r) => s + r.satisfaction, 0) / served.length) : 0;
-  $('sum-day').textContent = `Week ${weekOf(state.day)} · Day ${state.day} complete`;
+  $('sum-day').textContent = t('sum.day', { w: weekOf(state.day), d: state.day });
   $('sum-earned').textContent = money(earnedToday(state));
   $('sum-tips').textContent = money(tips);
   $('sum-rating').textContent = `${avg}`;
@@ -455,8 +487,9 @@ function showSummary(): void {
       return `<li><div class="avatar">${who}</div><span>${marks}</span></li>`;
     })
     .join('');
-  $('next-day-btn').textContent = isWeekEnd(state.day) ? 'Weekly review →' : 'Next day →';
+  $('next-day-btn').textContent = isWeekEnd(state.day) ? t('sum.review') : t('sum.nextDay');
   $('summary-card').hidden = false;
+  refresh = showSummary;
   updateHud();
 }
 
@@ -485,19 +518,27 @@ function showReview(): void {
     showEnding();
     return;
   }
-  show('counter');
-  hideCounterUi();
-  renderScene();
   play('fanfare');
-  const need = starLimits(review.week)[PASSING_STARS - 1];
-  $('review-week').textContent = `Week ${review.week} review`;
-  $('review-stars').textContent = stars(review.stars);
-  $('review-text').textContent = `Average customer mood ${Math.round(review.average)} (★${PASSING_STARS} needs ${need}). The shop stays open!`;
-  const next = weekChallenges(weekOf(state.day));
-  $('review-next').innerHTML = next.length ? `<b>Week ${weekOf(state.day)} gets harder:</b><ul>${next.map((c) => `<li>${c}</li>`).join('')}</ul>` : '';
-  $('review-card').hidden = false;
-  updateHud();
+  const paint = () => {
+    show('counter');
+    hideCounterUi();
+    renderScene();
+    const need = starLimits(review.week)[PASSING_STARS - 1];
+    $('review-week').textContent = t('review.week', { w: review.week });
+    $('review-stars').textContent = stars(review.stars);
+    $('review-text').textContent = t('review.text', { avg: Math.round(review.average), pass: PASSING_STARS, need });
+    const next = weekChallenges(weekOf(state.day));
+    $('review-next').innerHTML = next.length
+      ? `<b>${t('review.harder', { w: weekOf(state.day) })}</b><ul>${next.map((c) => `<li>${t(c)}</li>`).join('')}</ul>`
+      : '';
+    $('review-card').hidden = false;
+    updateHud();
+  };
+  paint();
+  refresh = paint;
 }
+
+let endingShown = false;
 
 function showEnding(): void {
   const over = state.over!;
@@ -505,20 +546,23 @@ function showEnding(): void {
   hideCounterUi();
   const crowd = visits.slice(0, 5).map((v) => customerGroup(v.customer, 'unhappy'));
   $('scene').innerHTML = sceneSvg({ ...decor(), protest: crowd });
-  play('protest');
+  if (!endingShown) play('protest');
+  endingShown = true;
   const weeksOpen = over.week - 1;
   $('ending-stars').textContent = stars(over.stars);
-  $('ending-text').textContent = `After a ${over.stars}-star week, angry customers marched on the counter with picket signs. The landlord changed the locks.`;
+  $('ending-text').textContent = t('ending.text', { s: over.stars });
   $('ending-stats').innerHTML = `
-    <div><b>${weeksOpen}</b><span>Weeks survived</span></div>
-    <div><b>${state.day}</b><span>Days open</span></div>
-    <div><b>${state.weekStars.length ? Math.max(...state.weekStars) : 0}★</b><span>Best week</span></div>`;
+    <div><b>${weeksOpen}</b><span>${t('ending.weeks')}</span></div>
+    <div><b>${state.day}</b><span>${t('ending.days')}</span></div>
+    <div><b>${state.weekStars.length ? Math.max(...state.weekStars) : 0}★</b><span>${t('ending.best')}</span></div>`;
   $('ending-card').hidden = false;
+  refresh = showEnding;
   updateHud();
 }
 
 $('review-go').addEventListener('click', showHome);
 $('new-shop-btn').addEventListener('click', () => {
+  endingShown = false;
   state = newGame();
   visits = todaysVisits(state);
   persist();
@@ -532,12 +576,13 @@ function renderShop(): void {
   $('shop-list').innerHTML = UPGRADES.map((u) => {
     const have = owns(state, u.id);
     const afford = state.money >= u.price;
+    const text = upgradeText(u.id, u.name, u.description);
     return `<div class="card upgrade${have ? ' owned' : ''}">
       <div class="icon" aria-hidden="true">${u.icon}</div>
-      <h3>${u.name}</h3>
-      <p>${u.description}</p>
+      <h3>${text.name}</h3>
+      <p>${text.description}</p>
       <button class="btn ${have ? 'ghost' : 'primary'} small" data-buy="${u.id}" ${have || !afford ? 'disabled' : ''}>
-        ${have ? 'Owned' : afford ? `Buy for ${money(u.price)}` : `${money(u.price)} needed`}
+        ${have ? t('shop.owned') : afford ? t('shop.buy', { m: money(u.price) }) : t('shop.need', { m: money(u.price) })}
       </button>
     </div>`;
   }).join('');
@@ -547,6 +592,7 @@ function openShop(back: () => void): void {
   shopReturn = back;
   renderShop();
   show('shop');
+  refresh = renderShop;
 }
 
 $('home-shop-btn').addEventListener('click', () => openShop(showHome));
@@ -604,7 +650,7 @@ document.addEventListener('click', (e) => {
 function renderSoundBtn(): void {
   const btn = $('sound-btn');
   btn.textContent = isMuted() ? '🔇' : '🔊';
-  btn.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off');
+  btn.setAttribute('aria-label', isMuted() ? t('sound.on') : t('sound.off'));
 }
 $('sound-btn').addEventListener('click', () => {
   setMuted(!isMuted());
@@ -612,6 +658,31 @@ $('sound-btn').addEventListener('click', () => {
   play('click');
 });
 renderSoundBtn();
+
+// ---------- language ----------
+
+/** Fill every static label marked with data-i18n (text), data-i18n-aria and data-i18n-title. */
+function applyStatic(): void {
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n as Key)));
+  document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria as Key)));
+  document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => (el.title = t(el.dataset.i18nTitle as Key)));
+  document.querySelectorAll<HTMLElement>('[data-lang]').forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.lang === getLang())));
+  document.documentElement.lang = getLang();
+  renderSoundBtn();
+}
+
+document.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-lang]');
+  if (!btn) return;
+  const next = btn.dataset.lang as Lang;
+  if (next === getLang()) return;
+  setLang(next);
+  applyStatic();
+  refresh();
+  updateHud();
+});
+
+applyStatic();
 
 // ---------- start ----------
 

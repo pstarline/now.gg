@@ -3,6 +3,7 @@
 
 import type { OrderItem } from './order';
 import { type Pt, add, area, bbox, centroid, cutBySegment, dot, len, mul, norm, pointInPolygon, sub } from './geometry';
+import { t } from './i18n';
 import type { Shape } from './ingredients';
 import { drawShape, OUTLINE, rotation, roundRectPath, strokePiece, tracePoly, transformShape } from './render';
 import type { Grade } from './scoring';
@@ -109,6 +110,11 @@ export class Cutter {
     this.layout();
   }
 
+  /** Repaint (e.g. after the language changed). */
+  refresh(): void {
+    this.requestDraw();
+  }
+
   /** True once the knife has gone through (the ingredient can no longer be swapped). */
   get isCut(): boolean {
     return this.pieces !== null;
@@ -202,7 +208,7 @@ export class Cutter {
     if (!outcome.ok) {
       this.missAt = performance.now();
       this.onMiss();
-      this.missText = outcome.reason === 'miss' ? 'Missed! Slice across the food.' : 'Drag all the way through!';
+      this.missText = outcome.reason === 'miss' ? t('cut.miss') : t('cut.partial');
       navigator.vibrate?.([10, 40, 10]);
       this.requestDraw();
       return;
@@ -345,7 +351,7 @@ export class Cutter {
     }
 
     if (this.phase === 'cut' && !this.drag && this.hint) this.drawHint(this.hint);
-    if (this.phase === 'choose') this.drawHint('Tap a piece to put it on the scale');
+    if (this.phase === 'choose') this.drawHint(t('cut.choose'));
 
     const missAge = now - this.missAt;
     if (missAge < 1400) {
@@ -424,7 +430,7 @@ export class Cutter {
     ctx.globalAlpha = 0.55;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(this.landscape ? 'Pick the ingredient from the pantry →' : 'Pick the ingredient from the pantry', br.x + br.w / 2, br.y + br.h / 2);
+    ctx.fillText(this.landscape ? t('cut.empty') : t('cut.empty').replace(' →', ''), br.x + br.w / 2, br.y + br.h / 2);
     ctx.restore();
   }
 

@@ -1,6 +1,7 @@
 // One customer's order: which ingredient, how heavy the whole piece is, and how much they want.
 
 import type { IngredientDef, Shape } from './ingredients';
+import { t } from './i18n';
 import { createRng, type Rng } from './rng';
 
 export interface OrderItem {
@@ -24,4 +25,4 @@ export function makeItem(def: IngredientDef, seed: string, ratio: number, rng: R
 }
 
 /** Short form for the order ticket. */
-export const ticketLabel = (item: OrderItem): string => (item.isHalf ? 'Cut in half' : `${item.target}g piece`);
+export const ticketLabel = (item: OrderItem): string => (item.isHalf ? t('order.half') : t('order.piece', { t: item.target }));

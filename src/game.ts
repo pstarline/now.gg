@@ -55,18 +55,15 @@ export const DAYS_PER_WEEK = 7;
 export const weekOf = (day: number): number => Math.floor((day - 1) / DAYS_PER_WEEK) + 1;
 export const isWeekEnd = (day: number): boolean => day % DAYS_PER_WEEK === 0;
 
-/** What gets harder each week, so the review screen can tell the player. */
-export function weekChallenges(week: number): string[] {
-  const list: string[] = [];
-  if (week >= 2) list.push('Customers have less patience');
-  if (week >= 2) list.push('Bigger orders: three items are common');
-  if (week >= 2) list.push('More furious customers 😡');
-  if (week >= 3) list.push('A food critic 🧐 visits every day');
-  if (week >= 3) list.push('Up to 10 customers a day');
-  if (week >= 4) list.push('Some customers order four items');
-  if (week >= 4) list.push('Even less patience, even pickier customers');
+/** What gets harder each week (translation keys), so the review screen can tell the player. */
+export function weekChallenges(week: number): ChallengeKey[] {
+  const list: ChallengeKey[] = [];
+  if (week >= 2) list.push('ch.patience', 'ch.three', 'ch.furious');
+  if (week >= 3) list.push('ch.critic', 'ch.ten');
+  if (week >= 4) list.push('ch.four', 'ch.picky');
   return list;
 }
+export type ChallengeKey = 'ch.patience' | 'ch.three' | 'ch.furious' | 'ch.critic' | 'ch.ten' | 'ch.four' | 'ch.picky';
 
 // ---------- state ----------
 

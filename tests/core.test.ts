@@ -25,6 +25,9 @@ import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type P
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
 import { gradeFor } from '../src/scoring';
+import { getLang, ingredientName, setLang, t, upgradeText } from '../src/i18n';
+import { orderLine, reactionLine, walkOutLine } from '../src/customer';
+import { UPGRADES, weekChallenges } from '../src/game';
 
 const square: Pt[] = [
   { x: 0, y: 0 },
@@ -384,5 +387,44 @@ describe('scoring', () => {
     if (!c.ok) throw new Error('cut failed');
     const pct = (Math.abs((c.areas[0] / 100) * 270 - 135) / 270) * 100;
     expect(gradeFor(pct)).toBe('perfect');
+  });
+});
+
+describe('languages', () => {
+  const hangul = /[\uAC00-\uD7A3]/;
+
+  it('every ingredient and upgrade has a Korean name', () => {
+    const before = getLang();
+    setLang('ko');
+    for (const d of INGREDIENTS) expect(ingredientName(d.id, d.name), d.id).toMatch(hangul);
+    for (const u of UPGRADES) {
+      const text = upgradeText(u.id, u.name, u.description);
+      expect(text.name, u.id).toMatch(hangul);
+      expect(text.description, u.id).toMatch(hangul);
+    }
+    for (const key of weekChallenges(5)) expect(t(key)).toMatch(hangul);
+    setLang(before);
+  });
+
+  it('customers speak the chosen language, with numbers filled in', () => {
+    const before = getLang();
+    const s = newGame('lang');
+    const v = todaysVisits(s).find((x) => x.items.length > 1)!;
+    for (const mood of [10, 25, 50, 90]) {
+      setLang('ko');
+      const ko = orderLine(v.items, 'x', 1, mood);
+      expect(ko).toMatch(hangul);
+      expect(ko).not.toMatch(/\{\w+\}/);
+      setLang('en');
+      const en = orderLine(v.items, 'x', 1, mood);
+      expect(en).not.toMatch(hangul);
+      expect(en).not.toMatch(/\{\w+\}/);
+    }
+    setLang('ko');
+    expect(reactionLine('perfect', null, 'x', 1, 50)).toMatch(hangul);
+    expect(reactionLine('miss', { id: 'steak', name: 'Steak' }, 'x', 1, 50)).toContain('스테이크');
+    expect(walkOutLine('x', 1, 20)).toMatch(hangul);
+    expect(t('hud.day', { w: 2, d: 9 })).toBe('2주차 · 9일차');
+    setLang(before);
   });
 });

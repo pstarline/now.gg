@@ -2,6 +2,7 @@
 // the back wall and the counter; owned decor upgrades appear in the scene.
 
 import { INK } from './customer';
+import { lines, t } from './i18n';
 
 export interface SceneOptions {
   customer?: string; // SVG group from customerGroup()
@@ -15,7 +16,6 @@ export interface SceneOptions {
   protest?: string[]; // customer groups holding picket signs (the shop is closing)
 }
 
-const SIGNS = ['BAD CUTS!', 'WRONG GRAMS', 'WE WANT 250g', 'CLOSE IT!', 'SHAME!'];
 
 /** Angry customers crowding the counter with picket signs, and a CLOSED board in the window. */
 function protest(groups: string[]): string {
@@ -28,7 +28,8 @@ function protest(groups: string[]): string {
   ];
   const people = groups.slice(0, spots.length).map((g, i) => {
     const { x, y, k } = spots[i];
-    const sign = SIGNS[i % SIGNS.length];
+    const signs = lines().signs;
+    const sign = signs[i % signs.length];
     const tilt = i % 2 ? 6 : -5;
     return `<g transform="translate(${x} ${y}) scale(${k})">${g}</g>
       <g transform="translate(${x + 130 * k} ${y - 70}) rotate(${tilt})">
@@ -44,7 +45,7 @@ function closedBoard(): string {
   return `<g transform="translate(686 120) rotate(-4)">
   <path d="M40 -40 L80 -2 L120 -40" stroke="${INK}" stroke-width="3" fill="none"/>
   <rect x="0" y="0" width="160" height="58" rx="8" fill="#C0392B" ${o}/>
-  <text x="80" y="40" text-anchor="middle" font-family="'Fredoka', 'Trebuchet MS', sans-serif" font-weight="700" font-size="32" fill="#FFF8EC">CLOSED</text>
+  <text x="80" y="40" text-anchor="middle" font-family="'Fredoka', 'Trebuchet MS', sans-serif" font-weight="700" font-size="32" fill="#FFF8EC">${t('scene.closed')}</text>
 </g>`;
 }
 
@@ -65,7 +66,7 @@ function chalkboard(): string {
     <rect x="0" y="0" width="210" height="72" rx="10" fill="#8B5A3C" ${o}/>
     <rect x="9" y="9" width="192" height="54" rx="6" fill="#36423D"/>
     <text x="105" y="36" text-anchor="middle" font-family="'Fredoka', 'Trebuchet MS', sans-serif" font-weight="700" font-size="22" fill="#F6EEDD">EYEBALL CHEF</text>
-    <text x="105" y="55" text-anchor="middle" font-family="'Nunito', 'Trebuchet MS', sans-serif" font-weight="700" font-size="13" fill="#F2C46B">cut to order · by weight</text>
+    <text x="105" y="55" text-anchor="middle" font-family="'Nunito', 'Trebuchet MS', sans-serif" font-weight="700" font-size="13" fill="#F2C46B">${t('scene.sub')}</text>
   </g>`;
 }
 
@@ -209,7 +210,7 @@ function counter(opts: SceneOptions): string {
     ? `<g><rect x="626" y="276" width="52" height="58" rx="12" fill="#DDEFF0" fill-opacity=".75" ${o}/>
         <circle cx="642" cy="320" r="7" fill="#E7B83C" ${o} stroke-width="2.5"/><circle cx="660" cy="324" r="7" fill="#E7B83C" ${o} stroke-width="2.5"/><circle cx="652" cy="308" r="7" fill="#E7B83C" ${o} stroke-width="2.5"/>
         <rect x="632" y="284" width="40" height="14" rx="3" fill="#F4ECDD" ${o} stroke-width="2.5"/>
-        <text x="652" y="295" text-anchor="middle" font-family="'Trebuchet MS', sans-serif" font-weight="800" font-size="10" fill="${INK}">TIPS</text></g>`
+        <text x="652" y="295" text-anchor="middle" font-family="'Trebuchet MS', sans-serif" font-weight="800" font-size="10" fill="${INK}">${t('scene.tips')}</text></g>`
     : '';
   const plant = opts.plants
     ? `<g><path d="M66 300 L114 300 L106 336 L74 336 Z" fill="#D27D52" ${o} stroke-width="4"/>
