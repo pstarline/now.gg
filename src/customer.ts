@@ -68,7 +68,7 @@ function hair(c: Customer, back: boolean): string {
         const a = Math.PI * (1.05 + (0.9 * i) / 8);
         return `<circle cx="${(130 + 62 * Math.cos(a)).toFixed(1)}" cy="${(116 + 62 * Math.sin(a)).toFixed(1)}" r="20" ${f}/>`;
       }).join('');
-      return `${bumps}<path d="M74 110 C80 70 180 70 186 110 C160 96 100 96 74 110Z" fill="${c.hair}"/>`;
+      return `${bumps}<path d="M68 114 C62 36 198 36 192 114 C168 94 92 94 68 114Z" fill="${c.hair}"/>`;
     }
     case 'bob':
       return `<path d="M64 120 C60 60 100 44 132 46 C170 48 200 72 196 120 C180 96 160 86 140 88 C118 92 96 88 84 84 C74 96 68 108 64 120Z" ${f}/>`;
