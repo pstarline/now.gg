@@ -43,7 +43,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: 'tipjar', name: 'Tip jar', icon: '🫙', price: 45, description: 'Customers tip 25% more.' },
   { id: 'art', name: 'Framed paintings', icon: '🖼️', price: 50, description: 'A classier shop. Every item sells for $1 more.' },
   { id: 'records', name: 'Record player', icon: '🎶', price: 60, description: 'Music softens mistakes: a bad cut upsets customers half as much.' },
-  { id: 'dog', name: 'Shop dog', icon: '🐶', price: 65, description: 'Customers arrive much happier. Grumpy ones only warm up a little.' },
+  { id: 'cat', name: 'Shop kitten', icon: '🐱', price: 65, description: 'Customers arrive much happier. Grumpy ones only warm up a little.' },
   { id: 'neon', name: 'Neon OPEN sign', icon: '💡', price: 85, description: 'One more customer every day.' },
 ];
 
@@ -132,6 +132,8 @@ export const newGame = (seed = `${Date.now()}-${Math.random()}`): GameState => (
 export function migrate(raw: unknown): GameState | null {
   const s = raw as Record<string, unknown> & { v?: number; served?: unknown[] };
   if (!s || typeof s !== 'object') return null;
+  // the shop dog became a kitten: keep the purchase
+  if (Array.isArray(s.owned)) s.owned = (s.owned as string[]).map((id) => (id === 'dog' ? 'cat' : id));
   if (s.v === 3) return s as unknown as GameState;
   if (s.v !== 1 && s.v !== 2) return null;
   const served = (s.served ?? []).map((r): Served => {
@@ -234,8 +236,8 @@ function arrivalHappiness(s: GameState, kind: number, spread: number): number {
     base = kind < 0.72 ? 42 + spread * 28 : 72 + spread * 22;
   }
   const plants = owns(s, 'plants') ? (tough ? 2 : 5) : 0;
-  const dog = owns(s, 'dog') ? (tough ? 4 : 15) : 0;
-  return Math.round(Math.max(3, Math.min(100, base + plants + dog)));
+  const cat = owns(s, 'cat') ? (tough ? 4 : 15) : 0;
+  return Math.round(Math.max(3, Math.min(100, base + plants + cat)));
 }
 
 /**

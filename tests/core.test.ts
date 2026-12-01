@@ -211,11 +211,11 @@ describe('shop progress', () => {
     expect(exact(15)).toBeGreaterThan(exact(90));
   });
 
-  it('decor: dog cheers customers up, paintings raise prices, music softens mistakes', () => {
+  it('decor: kitten cheers customers up, paintings raise prices, music softens mistakes', () => {
     const plain = fresh();
     const decorated = fresh();
     decorated.money = 500;
-    buy(decorated, 'dog');
+    buy(decorated, 'cat');
     buy(decorated, 'art');
     buy(decorated, 'records');
     const a = todaysVisits(plain);
@@ -365,7 +365,7 @@ describe('weeks, patience and reviews', () => {
     expect(s.v).toBe(3);
     expect(s.day).toBe(5);
     expect(s.money).toBe(120);
-    expect(s.owned).toEqual(['dog']);
+    expect(s.owned).toEqual(['cat']); // the old shop dog is now the kitten
     expect(s.weekMoods).toEqual([75]);
     expect(s.over).toBeNull();
   });

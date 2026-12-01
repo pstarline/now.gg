@@ -9,7 +9,7 @@ export interface SceneOptions {
   plants?: boolean;
   tipjar?: boolean;
   neon?: boolean;
-  dog?: boolean;
+  cat?: boolean;
   art?: boolean;
   records?: boolean;
   protest?: string[]; // customer groups holding picket signs (the shop is closing)
@@ -157,23 +157,34 @@ function recordPlayer(): string {
   </g>`;
 }
 
-/** The shop dog, napping on a cushion at the end of the counter. */
-function shopDog(): string {
-  return `<g transform="translate(150 262)">
-    <ellipse cx="60" cy="68" rx="66" ry="12" fill="#D8584E" ${o} stroke-width="4"/>
-    <path d="M10 66 C8 40 30 24 62 26 C94 28 112 44 110 66 Z" fill="#E7B47A" ${o} stroke-width="4"/>
-    <path d="M100 52 C116 46 124 56 118 64" fill="none" ${o} stroke-width="4"/>
-    <circle cx="30" cy="34" r="22" fill="#E7B47A" ${o} stroke-width="4"/>
-    <path d="M12 22 C2 26 0 44 10 52 C16 44 18 32 16 24 Z" fill="#9C6A3E" ${o} stroke-width="3.5"/>
-    <path d="M44 16 C56 14 62 30 56 40 C50 34 46 26 44 18 Z" fill="#9C6A3E" ${o} stroke-width="3.5"/>
-    <ellipse cx="22" cy="44" rx="11" ry="8" fill="#F4E1C4" ${o} stroke-width="3"/>
-    <ellipse cx="17" cy="40" rx="4" ry="3" fill="${INK}"/>
-    <path d="M26 30 Q30 27 34 30 M38 32 Q42 29 46 32" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <path d="M18 50 Q22 54 26 50" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    <rect x="40" y="48" width="18" height="6" rx="3" fill="#2E9AA6" ${o} stroke-width="2.5"/>
-    <circle cx="50" cy="58" r="4" fill="#F2C46B" ${o} stroke-width="2"/>
-    <text x="86" y="14" font-family="'Fredoka', sans-serif" font-weight="700" font-size="18" fill="${INK}" opacity=".55">z</text>
-    <text x="98" y="0" font-family="'Fredoka', sans-serif" font-weight="700" font-size="14" fill="${INK}" opacity=".4">z</text>
+/** The shop kitten, dozing on a cushion at the end of the counter, tail curled round. */
+function shopKitten(): string {
+  const fur = '#F2A65A';
+  const stripe = '#D7853A';
+  const cream = '#FFF3E2';
+  const thin = `stroke="${INK}" stroke-width="3" stroke-linecap="round" fill="none"`;
+  return `<g transform="translate(150 260)">
+    <ellipse cx="60" cy="72" rx="58" ry="11" fill="#D8584E" ${o} stroke-width="4"/>
+    <path d="M78 62 C104 66 112 44 100 32 C96 28 90 32 93 36 C101 46 96 58 76 56 Z" fill="${fur}" ${o} stroke-width="3.5"/>
+    <path d="M36 70 C28 44 42 26 60 26 C78 26 92 44 84 70 Z" fill="${fur}" ${o} stroke-width="4"/>
+    <path d="M38 46 Q45 43 47 49 M73 49 Q75 43 82 46" ${thin}/>
+    <ellipse cx="60" cy="52" rx="11" ry="15" fill="${cream}"/>
+    <ellipse cx="51" cy="68" rx="8" ry="5" fill="${cream}" ${o} stroke-width="3"/>
+    <ellipse cx="69" cy="68" rx="8" ry="5" fill="${cream}" ${o} stroke-width="3"/>
+    <path d="M43 14 L44 -10 L60 4 Z" fill="${fur}" ${o} stroke-width="3.5"/>
+    <path d="M77 14 L76 -10 L60 4 Z" fill="${fur}" ${o} stroke-width="3.5"/>
+    <path d="M47 6 L47 -3 L53 3 Z M73 6 L73 -3 L67 3 Z" fill="#F4A6A0"/>
+    <circle cx="60" cy="20" r="21" fill="${fur}" ${o} stroke-width="4"/>
+    <path d="M55 2 L56 8 M60 1 L60 8 M65 2 L64 8" stroke="${stripe}" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="60" cy="28" rx="10" ry="7" fill="${cream}"/>
+    <path d="M47 20 Q52 16 57 20 M63 20 Q68 16 73 20" ${thin}/>
+    <path d="M57 25 L63 25 L60 28 Z" fill="#E8838A"/>
+    <path d="M56 31 Q58 33 60 30 Q62 33 64 31" ${thin} stroke-width="2.5"/>
+    <path d="M46 27 L32 25 M46 30 L33 32 M74 27 L88 25 M74 30 L87 32" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
+    <ellipse cx="46" cy="27" rx="4" ry="2.5" fill="#F4A6A0" opacity=".6"/>
+    <ellipse cx="74" cy="27" rx="4" ry="2.5" fill="#F4A6A0" opacity=".6"/>
+    <text x="90" y="4" font-family="'Fredoka', sans-serif" font-weight="700" font-size="16" fill="${INK}" opacity=".5">z</text>
+    <text x="100" y="-10" font-family="'Fredoka', sans-serif" font-weight="700" font-size="12" fill="${INK}" opacity=".35">z</text>
   </g>`;
 }
 
@@ -209,7 +220,7 @@ function counter(opts: SceneOptions): string {
     <rect x="-610" y="358" width="2220" height="800" fill="#BE7F4D" ${o}/>
     <rect x="-610" y="361" width="2220" height="9" fill="#000" opacity=".12"/>
     ${planks}
-    ${register}${bell}${tipjar}${plant}${opts.records ? recordPlayer() : ''}${opts.dog ? shopDog() : ''}
+    ${register}${bell}${tipjar}${plant}${opts.records ? recordPlayer() : ''}${opts.cat ? shopKitten() : ''}
   </g>`;
 }
 

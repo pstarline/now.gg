@@ -109,7 +109,7 @@ function decor() {
     plants: owns(state, 'plants'),
     tipjar: owns(state, 'tipjar'),
     neon: owns(state, 'neon'),
-    dog: owns(state, 'dog'),
+    cat: owns(state, 'cat'),
     art: owns(state, 'art'),
     records: owns(state, 'records'),
   };
