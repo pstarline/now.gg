@@ -1,4 +1,4 @@
-// How close a cut was, and the spoiler-free share text.
+// How close the weighed piece was to the customer's order.
 
 export type Grade = 'perfect' | 'great' | 'ok' | 'miss';
 
@@ -36,25 +36,20 @@ export interface CutResult {
   emoji: string;
   total: number;
   target: number;
-  grams: number; // weight of the piece closest to the target
+  grams: number; // what the scale read for the piece the player weighed
   errorGrams: number;
   errorPct: number;
   grade: Grade;
 }
 
-/** Index of the piece whose weight is closest to the target. */
-export const closestPiece = (pieces: readonly number[], target: number): number =>
-  pieces.reduce((best, g, i) => (Math.abs(g - target) < Math.abs(pieces[best] - target) ? i : best), 0);
-
-/** Score a cut given every piece's weight (in grams, unrounded). */
-export function scoreCut(
-  pieces: readonly number[],
+/** Score the piece the player put on the scale (grams, unrounded). */
+export function scoreWeighed(
+  grams: number,
   total: number,
   target: number,
   ingredient: string,
   emoji: string,
 ): CutResult {
-  const grams = pieces[closestPiece(pieces, target)];
   const errorGrams = Math.abs(grams - target);
   const errorPct = (errorGrams / total) * 100;
   return {
@@ -71,9 +66,3 @@ export function scoreCut(
 
 export const totalOff = (results: readonly CutResult[]): number =>
   Math.round(results.reduce((s, r) => s + r.errorGrams, 0));
-
-/** `label` is e.g. "#12" for a daily order or "Practice". */
-export function shareText(label: string, results: readonly CutResult[]): string {
-  const row = results.map((r) => `${r.emoji}${GRADE_EMOJI[r.grade]}`).join(' ');
-  return `Eyeball Chef ${label} 🔪\n${row}\nOff by ${totalOff(results)}g total`;
-}

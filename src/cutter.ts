@@ -1,11 +1,11 @@
-// The cutting board: shows one ingredient, lets the player drag a knife stroke,
-// cuts exactly along that stroke, and animates the pieces apart with their weights.
+// The counter: a cutting board on top and a kitchen scale below.
+// Phases: cut (drag a knife stroke) -> choose (tap a piece) -> weigh (piece flies onto the scale).
 
 import type { OrderItem } from './daily';
-import { type Pt, add, area, bbox, centroid, cutBySegment, dot, labelPoint, len, mul, norm, sub } from './geometry';
+import { type Pt, add, area, bbox, centroid, cutBySegment, dot, len, mul, norm, pointInPolygon, sub } from './geometry';
 import type { Shape } from './ingredients';
 import { drawShape, rotation, roundRectPath, tracePoly, transformShape } from './render';
-import { closestPiece, type CutResult, type Grade } from './scoring';
+import type { Grade } from './scoring';
 
 export const GRADE_COLOR: Record<Grade, string> = {
   perfect: '#2E9E5B',
@@ -15,16 +15,18 @@ export const GRADE_COLOR: Record<Grade, string> = {
 };
 
 const MIN_DRAG_PX = 24;
-const SPLIT_MS = 420;
-const COUNT_MS = 700;
+const SPLIT_MS = 380;
+const FLY_MS = 520;
+const SETTLE_MS = 1000;
+const BOARD_SHARE = 0.62; // top part of the canvas is the board, the rest is the scale
 
-interface CutState {
-  pieces: Pt[][]; // in local (rotated, unscaled) coordinates
+type Phase = 'cut' | 'choose' | 'weigh' | 'done';
+
+interface Pieces {
+  shapes: Pt[][]; // local (rotated, unscaled) coordinates
   grams: number[];
-  chosen: number;
-  grade: Grade;
   push: Pt[]; // unit direction each piece slides apart
-  startedAt: number;
+  cutAt: number;
 }
 
 export class Cutter {
@@ -36,17 +38,21 @@ export class Cutter {
   private h = 0;
   private scale = 1;
   private center: Pt = { x: 0, y: 0 };
+  private phase: Phase = 'cut';
   private drag: { a: Pt; b: Pt } | null = null;
-  private cut: CutState | null = null;
+  private pieces: Pieces | null = null;
+  private selected = -1;
+  private weighStart = 0;
+  private reported = false;
   private missAt = -Infinity;
   private missText = '';
   private raf = 0;
   hint: string | null = null;
 
-  /** Called with every piece's weight when a valid cut lands. Must return the scored result. */
-  onCut: (grams: number[]) => CutResult = () => {
-    throw new Error('onCut not set');
-  };
+  /** Fired once the knife stroke has split the food. */
+  onCut: () => void = () => {};
+  /** Fired when the scale settles, with the exact weight of the piece on it. */
+  onWeighed: (grams: number) => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
@@ -65,14 +71,19 @@ export class Cutter {
   load(item: OrderItem): void {
     this.item = item;
     this.local = transformShape(item.shape, rotation(item.angle), 1);
-    this.cut = null;
+    this.phase = 'cut';
+    this.pieces = null;
+    this.selected = -1;
+    this.reported = false;
     this.drag = null;
     this.missAt = -Infinity;
     this.layout();
   }
 
-  get isCut(): boolean {
-    return this.cut !== null;
+  // ---------- layout ----------
+
+  private get boardH(): number {
+    return this.h * BOARD_SHARE;
   }
 
   private layout(): void {
@@ -85,9 +96,9 @@ export class Cutter {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.local) {
       const b = bbox(this.local.outline);
-      this.scale = Math.min((this.w * 0.8) / b.w, (this.h * 0.72) / b.h);
+      this.scale = Math.min((this.w * 0.8) / b.w, (this.boardH * 0.74) / b.h);
       const mid = { x: b.minX + b.w / 2, y: b.minY + b.h / 2 };
-      this.center = sub({ x: this.w / 2, y: this.h / 2 }, mul(mid, this.scale));
+      this.center = sub({ x: this.w / 2, y: this.boardH / 2 + 4 }, mul(mid, this.scale));
       this.placed = transformShape(this.local, this.toScreen, this.scale);
     }
     this.requestDraw();
@@ -96,15 +107,39 @@ export class Cutter {
   private toScreen = (p: Pt): Pt => add(mul(p, this.scale), this.center);
   private toLocal = (p: Pt): Pt => mul(sub(p, this.center), 1 / this.scale);
 
+  private scaleGeom() {
+    const regionTop = this.boardH;
+    const regionH = this.h - regionTop;
+    const width = Math.min(this.w * 0.64, 260);
+    const baseTop = regionTop + regionH * 0.4;
+    const baseH = Math.max(40, this.h - 10 - baseTop);
+    const plateY = baseTop - 18;
+    return { cx: this.w / 2, width, baseTop, baseH, plateY };
+  }
+
+  // ---------- input ----------
+
   private pointer(e: PointerEvent): Pt {
     const r = this.canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  private pieceOffset(i: number): Pt {
+    const p = this.pieces!;
+    const t = Math.min(1, (performance.now() - p.cutAt) / SPLIT_MS);
+    return mul(p.push[i], 14 * (1 - Math.pow(1 - t, 3)));
+  }
+
   private down = (e: PointerEvent) => {
-    if (this.cut || !this.local) return;
-    this.canvas.setPointerCapture(e.pointerId);
+    if (!this.local) return;
     const p = this.pointer(e);
+    if (this.phase === 'choose' && this.pieces) {
+      const hit = this.pieceAt(p);
+      if (hit >= 0) this.weigh(hit);
+      return;
+    }
+    if (this.phase !== 'cut') return;
+    this.canvas.setPointerCapture(e.pointerId);
     this.drag = { a: p, b: p };
     this.requestDraw();
   };
@@ -135,26 +170,54 @@ export class Cutter {
       return;
     }
     const totalArea = area(this.local.outline);
-    const grams = outcome.areas.map((x) => (x / totalArea) * this.item!.total);
-    const result = this.onCut(grams);
-    // each piece slides away from the knife stroke
     const dir = norm(sub(lb, la));
     const normal = { x: -dir.y, y: dir.x };
-    const push = outcome.pieces.map((pc) => {
-      const side = dot(sub(centroid(pc), la), normal);
-      return mul(normal, side >= 0 ? 1 : -1);
-    });
-    this.cut = {
-      pieces: outcome.pieces,
-      grams,
-      chosen: closestPiece(grams, this.item.target),
-      grade: result.grade,
-      push,
-      startedAt: performance.now(),
+    this.pieces = {
+      shapes: outcome.pieces,
+      grams: outcome.areas.map((x) => (x / totalArea) * this.item!.total),
+      push: outcome.pieces.map((pc) => mul(normal, dot(sub(centroid(pc), la), normal) >= 0 ? 1 : -1)),
+      cutAt: performance.now(),
     };
+    this.phase = 'choose';
     navigator.vibrate?.(18);
+    this.onCut();
     this.requestDraw();
   };
+
+  /** The piece under the finger, or the nearest one within a fingertip's reach (thin slices are hard to hit). */
+  private pieceAt(p: Pt): number {
+    const TOUCH_SLOP = 28;
+    let best = -1;
+    let bestDist = TOUCH_SLOP;
+    this.pieces!.shapes.forEach((pc, i) => {
+      const q = sub(p, this.pieceOffset(i));
+      const screen = pc.map(this.toScreen);
+      if (pointInPolygon(q, screen)) {
+        best = i;
+        bestDist = -1;
+        return;
+      }
+      if (bestDist < 0) return;
+      for (let k = 0; k < screen.length; k++) {
+        const d = distToSegment(q, screen[k], screen[(k + 1) % screen.length]);
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      }
+    });
+    return best;
+  }
+
+  private weigh(i: number): void {
+    this.selected = i;
+    this.phase = 'weigh';
+    this.weighStart = performance.now();
+    navigator.vibrate?.(10);
+    this.requestDraw();
+  }
+
+  // ---------- drawing ----------
 
   private requestDraw(): void {
     if (this.raf) return;
@@ -164,22 +227,76 @@ export class Cutter {
     });
   }
 
+  private ink(): string {
+    return getComputedStyle(this.canvas).getPropertyValue('--ink').trim() || '#28201A';
+  }
+
   private draw(): void {
     const { ctx } = this;
     const now = performance.now();
     ctx.clearRect(0, 0, this.w, this.h);
     if (!this.placed || !this.local) return;
 
+    let animating = false;
     this.drawBoard();
 
-    let animating = false;
-    if (this.cut) {
-      animating = this.drawCut(now);
-    } else {
+    // weighing: where the chosen piece is and what the scale reads
+    let reading = 0;
+    let dip = 0;
+    let fly: ReturnType<Cutter['flyPath']> | null = null;
+    if (this.phase === 'weigh' || this.phase === 'done') {
+      const e = now - this.weighStart;
+      const t = Math.min(1, e / FLY_MS);
+      fly = this.flyPath(1 - Math.pow(1 - t, 3));
+      const settle = e - FLY_MS;
+      if (settle > 0) {
+        const grams = this.pieces!.grams[this.selected];
+        const s = Math.min(1, settle / SETTLE_MS);
+        // a real scale overshoots and wobbles before it settles
+        const wobble = Math.exp(-settle / 160) * Math.cos(settle / 55);
+        reading = s >= 1 ? grams : Math.max(0, grams * (1 - wobble));
+        dip = 3 * (1 - Math.exp(-settle / 60)) + 2 * Math.exp(-settle / 120) * Math.sin(settle / 40);
+        if (s >= 1 && !this.reported) {
+          this.reported = true;
+          this.phase = 'done';
+          navigator.vibrate?.(12);
+          this.onWeighed(grams);
+        }
+      }
+      animating = e < FLY_MS + SETTLE_MS + 50;
+    }
+
+    if (!this.pieces) {
       drawShape(ctx, this.placed);
       if (this.drag) this.drawKnife(this.drag.a, this.drag.b);
-      else if (this.hint) this.drawHint(this.hint);
+    } else {
+      this.pieces.shapes.forEach((pc, i) => {
+        if (i === this.selected) return;
+        this.drawPiece(pc, this.pieceOffset(i), this.phase === 'choose' ? 1 : 0.45);
+      });
+      if (now - this.pieces.cutAt < SPLIT_MS) animating = true;
     }
+
+    this.drawScale(reading, dip);
+
+    if (fly && this.selected >= 0) {
+      const pc = this.pieces!.shapes[this.selected];
+      const pos = add(fly.from, mul(sub(fly.to, fly.from), fly.t));
+      const k = 1 + (fly.k - 1) * fly.t;
+      const c = this.pieceCenter(pc);
+      ctx.save();
+      ctx.translate(pos.x, pos.y + (fly.t >= 1 ? dip : 0));
+      ctx.scale(k, k);
+      ctx.translate(-c.x, -c.y);
+      ctx.beginPath();
+      tracePoly(ctx, pc.map(this.toScreen));
+      ctx.clip();
+      drawShape(ctx, this.placed);
+      ctx.restore();
+    }
+
+    if (this.phase === 'cut' && !this.drag && this.hint) this.drawHint(this.hint);
+    if (this.phase === 'choose') this.drawHint('Tap a piece to put it on the scale');
 
     const missAge = now - this.missAt;
     if (missAge < 1400) {
@@ -189,13 +306,41 @@ export class Cutter {
     if (animating) this.requestDraw();
   }
 
+  private pieceCenter(pc: Pt[]): Pt {
+    const b = bbox(pc.map(this.toScreen));
+    return { x: b.minX + b.w / 2, y: b.minY + b.h / 2 };
+  }
+
+  /** From the piece's spot on the board to the middle of the scale plate, shrinking to fit. */
+  private flyPath(t: number) {
+    const pc = this.pieces!.shapes[this.selected];
+    const b = bbox(pc.map(this.toScreen));
+    const g = this.scaleGeom();
+    const k = Math.min(1, (g.width * 0.85) / b.w, 90 / b.h, Math.max(30, g.plateY - this.boardH) / b.h);
+    const from = add(this.pieceCenter(pc), this.pieceOffset(this.selected));
+    const to = { x: g.cx, y: g.plateY - 6 - (b.h * k) / 2 };
+    return { from, to, k, t };
+  }
+
+  private drawPiece(pc: Pt[], offset: Pt, alpha: number): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(offset.x, offset.y);
+    ctx.beginPath();
+    tracePoly(ctx, pc.map(this.toScreen));
+    ctx.clip();
+    ctx.globalAlpha = alpha;
+    drawShape(ctx, this.placed!);
+    ctx.restore();
+  }
+
   private drawBoard(): void {
     const b = bbox(this.placed!.outline);
-    const pad = 22;
+    const pad = 24;
     const x = Math.max(8, b.minX - pad);
     const y = Math.max(8, b.minY - pad);
     const w = Math.min(this.w - 8, b.maxX + pad) - x;
-    const h = Math.min(this.h - 8, b.maxY + pad) - y;
+    const h = Math.min(this.boardH - 4, b.maxY + pad) - y;
     roundRectPath(this.ctx, x, y + 6, w, h, 22);
     this.ctx.fillStyle = 'rgba(120, 80, 40, 0.18)';
     this.ctx.fill();
@@ -204,8 +349,36 @@ export class Cutter {
     this.ctx.fill();
   }
 
-  private ink(): string {
-    return getComputedStyle(this.canvas).getPropertyValue('--ink').trim() || '#28201A';
+  private drawScale(reading: number, dip: number): void {
+    const { ctx } = this;
+    const g = this.scaleGeom();
+    const left = g.cx - g.width / 2;
+    // stem + plate
+    ctx.fillStyle = '#AEB6BE';
+    ctx.fillRect(g.cx - 10, g.plateY + dip, 20, g.baseTop - g.plateY);
+    roundRectPath(ctx, left - g.width * 0.06, g.plateY - 6 + dip, g.width * 1.12, 10, 5);
+    ctx.fillStyle = '#C9D0D6';
+    ctx.fill();
+    // body
+    roundRectPath(ctx, left, g.baseTop + 5, g.width, g.baseH, 18);
+    ctx.fillStyle = 'rgba(40, 50, 60, 0.18)';
+    ctx.fill();
+    roundRectPath(ctx, left, g.baseTop, g.width, g.baseH, 18);
+    ctx.fillStyle = '#DDE2E7';
+    ctx.fill();
+    // display
+    const dw = g.width * 0.6;
+    const dh = Math.min(44, g.baseH * 0.55);
+    const dx = g.cx - dw / 2;
+    const dy = g.baseTop + (g.baseH - dh) / 2;
+    roundRectPath(ctx, dx, dy, dw, dh, 8);
+    ctx.fillStyle = '#1F2A25';
+    ctx.fill();
+    ctx.font = `700 ${Math.round(dh * 0.58)}px ui-monospace, 'SF Mono', Menlo, Consolas, monospace`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#7CF29A';
+    ctx.fillText(`${Math.round(reading)} g`, dx + dw - 12, dy + dh / 2 + 1);
   }
 
   private drawKnife(a: Pt, b: Pt): void {
@@ -232,51 +405,6 @@ export class Cutter {
     ctx.restore();
   }
 
-  private drawCut(now: number): boolean {
-    const { ctx } = this;
-    const cut = this.cut!;
-    const t = Math.min(1, (now - cut.startedAt) / SPLIT_MS);
-    const ease = 1 - Math.pow(1 - t, 3);
-    const gap = 12 * ease;
-
-    cut.pieces.forEach((piece, i) => {
-      const offset = mul(cut.push[i], gap);
-      ctx.save();
-      ctx.translate(offset.x, offset.y);
-      ctx.beginPath();
-      tracePoly(ctx, piece.map(this.toScreen));
-      ctx.clip();
-      ctx.globalAlpha = i === cut.chosen ? 1 : 0.55 + 0.45 * (1 - ease);
-      drawShape(ctx, this.placed!);
-      ctx.restore();
-    });
-
-    const tc = Math.min(1, Math.max(0, (now - cut.startedAt - 150) / COUNT_MS));
-    const countEase = 1 - Math.pow(1 - tc, 2);
-    cut.pieces.forEach((piece, i) => {
-      const c = add(this.toScreen(labelPoint(piece)), mul(cut.push[i], gap));
-      const grams = Math.round(cut.grams[i] * countEase);
-      this.drawPill(c, `${grams}g`, i === cut.chosen ? GRADE_COLOR[cut.grade] : null);
-    });
-    return t < 1 || tc < 1;
-  }
-
-  private drawPill(c: Pt, text: string, color: string | null): void {
-    const { ctx } = this;
-    ctx.font = '700 17px ui-rounded, system-ui, -apple-system, sans-serif';
-    const w = ctx.measureText(text).width + 22;
-    const h = 30;
-    const x = Math.min(this.w - w - 6, Math.max(6, c.x - w / 2));
-    const y = Math.min(this.h - h - 6, Math.max(6, c.y - h / 2));
-    roundRectPath(ctx, x, y, w, h, h / 2);
-    ctx.fillStyle = color ?? 'rgba(255, 255, 255, 0.92)';
-    ctx.fill();
-    ctx.fillStyle = color ? '#FFFFFF' : '#5B5048';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + w / 2, y + h / 2 + 1);
-  }
-
   private drawHint(text: string): void {
     const { ctx } = this;
     ctx.save();
@@ -284,8 +412,8 @@ export class Cutter {
     ctx.fillStyle = this.ink();
     ctx.globalAlpha = 0.6;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(text, this.w / 2, this.h - 10);
+    ctx.textBaseline = 'top';
+    ctx.fillText(text, this.w / 2, this.boardH + 4);
     ctx.restore();
   }
 
@@ -295,13 +423,20 @@ export class Cutter {
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.font = '700 15px system-ui, -apple-system, sans-serif';
     const w = ctx.measureText(text).width + 28;
-    roundRectPath(ctx, (this.w - w) / 2, 12, w, 34, 17);
+    roundRectPath(ctx, (this.w - w) / 2, 10, w, 34, 17);
     ctx.fillStyle = color;
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, this.w / 2, 30);
+    ctx.fillText(text, this.w / 2, 27);
     ctx.restore();
   }
+}
+
+function distToSegment(p: Pt, a: Pt, b: Pt): number {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 ? Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)) : 0;
+  return len(sub(p, add(a, mul(ab, t))));
 }

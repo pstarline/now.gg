@@ -17,60 +17,62 @@
       </header>
 
       <main>
-        <!-- 1. Today's order ticket -->
+        <!-- 1. Shop front: today's customers -->
         <section id="screen-order" class="screen">
           <div class="ticket">
             <div class="ticket-head">
-              <span id="ticket-title" class="ticket-title">ORDER</span>
+              <span id="ticket-title" class="ticket-title">TODAY</span>
               <span id="order-no" class="ticket-no"></span>
             </div>
             <div id="order-date" class="ticket-date"></div>
-            <ul id="order-list" class="ticket-list"></ul>
-            <div class="ticket-foot">Cut each item as close to the order as you can.</div>
+            <div id="queue" class="queue" aria-label="Customers"></div>
+            <div id="queue-note" class="ticket-foot"></div>
           </div>
-          <button id="start-btn" class="btn primary">Start cutting</button>
+          <button id="start-btn" class="btn primary">Open the kitchen</button>
         </section>
 
-        <!-- 2. Cutting board -->
+        <!-- 2. Counter: customer, cutting board, scale -->
         <section id="screen-cut" class="screen">
-          <div class="cut-head">
-            <div id="cut-progress" class="progress" aria-label="Progress"></div>
-            <div id="cut-target" class="cut-target"></div>
-            <div id="cut-sub" class="cut-sub"></div>
+          <div id="cut-progress" class="progress" aria-label="Progress"></div>
+          <div class="customer-row">
+            <div id="customer" class="customer"></div>
+            <div class="bubble">
+              <div id="bubble-name" class="bubble-name"></div>
+              <div id="bubble-text" class="bubble-text"></div>
+              <div id="bubble-sub" class="bubble-sub"></div>
+            </div>
           </div>
-          <div class="board-wrap"><canvas id="board" aria-label="Cutting board"></canvas></div>
+          <div class="board-wrap"><canvas id="board" aria-label="Cutting board and scale"></canvas></div>
           <div id="cut-result" class="cut-result is-hidden">
             <div id="grade" class="grade"></div>
             <div id="grade-detail" class="grade-detail"></div>
-            <button id="next-btn" class="btn primary">Next</button>
+            <button id="next-btn" class="btn primary">Next customer</button>
           </div>
         </section>
 
-        <!-- 3. Results -->
+        <!-- 3. End of service -->
         <section id="screen-done" class="screen">
-          <h1 id="done-title" class="done-title">Order up!</h1>
+          <h1 id="done-title" class="done-title">Kitchen closed!</h1>
           <div id="done-row" class="done-row"></div>
           <div id="done-total" class="done-total"></div>
           <ul id="done-list" class="done-list"></ul>
-          <button id="share-btn" class="btn primary">Share result</button>
           <div id="stats" class="stats"></div>
           <div id="countdown" class="countdown"></div>
           <button id="practice-btn" class="btn ghost">Practice kitchen</button>
-          <button id="today-btn" class="btn ghost">Back to today's order</button>
+          <button id="today-btn" class="btn ghost">Back to today</button>
         </section>
       </main>
 
       <dialog id="help" class="help">
         <h2 tabindex="-1" autofocus>How to play</h2>
-        <p>🧾 Each day a customer sends the same order to every chef in the world.</p>
+        <p>🧑‍🍳 Customers come to your counter one by one and ask for a piece of food.</p>
         <p>🔪 Drag the knife all the way across the ingredient. It cuts exactly where you drag.</p>
-        <p>⚖️ "Cut a 200g piece" means one piece should weigh 200g. Get as close as you can.</p>
+        <p>⚖️ Tap the piece you want to serve. It goes on the scale, and the scale tells you how close you got.</p>
         <p class="legend">🟩 within 1% &nbsp; 🟨 within 5% &nbsp; 🟧 within 10% &nbsp; 🟥 more</p>
-        <p class="muted">A new order arrives every day at midnight.</p>
+        <p class="muted">New customers arrive every day at midnight. Everyone gets the same customers.</p>
         <button id="help-close" class="btn primary">Let's cook</button>
       </dialog>
 
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </div>
     <script type="module" src="./src/main.ts"></script>
   </body>

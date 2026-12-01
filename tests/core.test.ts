@@ -4,7 +4,7 @@ import { orderNumber, previousDayKey } from '../src/dates';
 import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type Pt } from '../src/geometry';
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
-import { gradeFor, scoreCut, shareText } from '../src/scoring';
+import { gradeFor, scoreWeighed } from '../src/scoring';
 
 const square: Pt[] = [
   { x: 0, y: 0 },
@@ -129,18 +129,15 @@ describe('scoring', () => {
     const c = cutBySegment(square, { x: 5, y: -1 }, { x: 5, y: 11 });
     if (!c.ok) throw new Error('cut failed');
     const grams = c.areas.map((a) => (a / 100) * 270);
-    expect(scoreCut(grams, 270, 135, 'Baguette', '🥖').grade).toBe('perfect');
+    expect(scoreWeighed(grams[0], 270, 135, 'Baguette', '🥖').grade).toBe('perfect');
+    expect(scoreWeighed(grams[1], 270, 135, 'Baguette', '🥖').grade).toBe('perfect');
   });
 
-  it('scores the piece closest to the target', () => {
-    const r = scoreCut([302, 198], 500, 200, 'Steak', '🥩');
-    expect(r.grams).toBe(198);
+  it('scores the piece the player put on the scale', () => {
+    const r = scoreWeighed(198, 500, 200, 'Steak', '🥩');
     expect(r.errorGrams).toBe(2);
     expect(r.grade).toBe('perfect');
-  });
-
-  it('builds spoiler-free share text', () => {
-    const r = scoreCut([302, 198], 500, 200, 'Steak', '🥩');
-    expect(shareText('#3', [r])).toBe('Eyeball Chef #3 🔪\n🥩🟩\nOff by 2g total');
+    // serving the other piece of the same cut is way off
+    expect(scoreWeighed(302, 500, 200, 'Steak', '🥩').grade).toBe('miss');
   });
 });
