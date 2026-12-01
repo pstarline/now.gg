@@ -76,15 +76,13 @@ function hair(c: Customer, back: boolean): string {
       // a baseball cap facing forward: the crown covers the whole top of the head,
       // the visor curves over the forehead and stops above the eyebrows
       return `<path d="M58 96 C54 20 206 20 202 96 Z" fill="${c.hat}" ${line}/>
-        <path d="M130 30 L130 94 M92 40 Q104 66 104 94 M168 40 Q156 66 156 94" fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
-        <path d="M150 34 C178 42 196 64 200 92 L184 92 C182 70 170 50 150 40 Z" fill="#FFFFFF" opacity=".18"/>
+        <path d="M130 46 L130 92 M126 46 C106 50 94 68 94 92 M134 46 C154 50 166 68 166 92" fill="none" stroke="${INK}" stroke-opacity=".45" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round"/>
         <path d="M36 100 Q130 74 224 100 Q232 112 214 116 Q130 100 46 116 Q28 112 36 100 Z" fill="${c.hat}" ${line}/>
         <path d="M46 113 Q130 98 214 113" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="6" stroke-linecap="round"/>
-        <path d="M70 92 Q130 80 190 92" fill="none" stroke="#FFFFFF" stroke-opacity=".3" stroke-width="4" stroke-linecap="round"/>
         <circle cx="130" cy="28" r="7" fill="${c.hat}" ${line}/>`;
     case 'beanie':
       return `<path d="M58 96 C54 16 206 16 202 96 Z" fill="${c.hat}" ${line}/>
-        <path d="M100 36 L100 84 M130 28 L130 84 M160 36 L160 84" fill="none" stroke="${INK}" stroke-opacity=".25" stroke-width="3" stroke-linecap="round"/>
+        <path d="M130 42 L130 80 M125 42 C104 46 92 62 92 80 M135 42 C156 46 168 62 168 80" fill="none" stroke="${INK}" stroke-opacity=".4" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round"/>
         <rect x="54" y="80" width="152" height="22" rx="10" fill="${c.hat}" ${line}/>
         <path d="M60 91 L200 91" stroke="#000" stroke-opacity=".15" stroke-width="6"/>
         <circle cx="130" cy="22" r="14" fill="#F4ECDD" ${line}/>`;
