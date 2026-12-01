@@ -58,6 +58,10 @@ function audio(): AudioContext | null {
     } catch {
       return null;
     }
+    const created = ctx;
+    created.onstatechange = () => {
+      if (created.state !== 'running') unlocked = false;
+    };
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.7;
     // a gentle limiter keeps stacked sounds from clipping
@@ -66,8 +70,26 @@ function audio(): AudioContext | null {
     comp.ratio.value = 6;
     master.connect(comp).connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  // 'suspended' everywhere, 'interrupted' on iPhone (rotation, calls, other apps)
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
   return ctx;
+}
+
+/** Drop the audio context so the next gesture builds a fresh one (iOS can leave a resumed context silent). */
+function resetAudio(): void {
+  if (ctx) void ctx.close().catch(() => {});
+  ctx = null;
+  master = null;
+  noiseBuf = null;
+  unlocked = false;
+}
+
+let stale = false;
+
+/** Call when the page was hidden, rotated or interrupted: the next tap will rebuild audio. */
+export function markAudioStale(): void {
+  stale = true;
+  unlocked = false;
 }
 
 let unlocked = false;
@@ -86,8 +108,13 @@ export function unlockAudio(): void {
       /* not supported */
     }
   }
+  if (stale) {
+    stale = false;
+    resetAudio();
+  }
   const ac = audio();
-  if (!ac || unlocked) return;
+  if (!ac) return;
+  if (unlocked && ac.state === 'running') return;
   // iOS Safari unlocks the context once something actually plays inside the gesture
   const buf = ac.createBuffer(1, 1, 22050);
   const src = ac.createBufferSource();
@@ -95,7 +122,11 @@ export function unlockAudio(): void {
   src.connect(ac.destination);
   src.start(0);
   if (ac.state === 'running') unlocked = true;
-  else void ac.resume().then(() => (unlocked = ac.state === 'running'));
+  else
+    void ac
+      .resume()
+      .then(() => (unlocked = ac.state === 'running'))
+      .catch(() => {});
 }
 
 interface ToneOpts {

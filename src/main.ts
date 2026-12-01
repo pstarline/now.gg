@@ -48,7 +48,7 @@ import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
 import { GRADE_EMOJI, type Grade } from './scoring';
-import { isMuted, play, setMuted, unlockAudio, type Sfx } from './sound';
+import { isMuted, markAudioStale, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -640,6 +640,13 @@ $('reset-yes').addEventListener('click', () => {
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   document.addEventListener(type, unlockAudio, { capture: true, passive: true });
 }
+// rotating the phone or leaving the app can pause audio for good on phones; rebuild it on the next tap
+window.addEventListener('orientationchange', markAudioStale);
+screen.orientation?.addEventListener?.('change', markAudioStale);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') markAudioStale();
+});
+window.addEventListener('pageshow', markAudioStale);
 // a soft tick for every button that has no sound of its own
 const OWN_SOUND = new Set(['serve-btn', 'next-customer', 'sound-btn', 'next-day-btn']);
 document.addEventListener('click', (e) => {
