@@ -244,7 +244,7 @@ const KO: Record<Key, string> = {
   'grade.ok': '나쁘지 않아요',
   'grade.miss': '많이 빗나갔어요',
 
-  'temper.furious': '격노',
+  'temper.furious': '진상',
   'temper.grumpy': '짜증',
   'temper.soso': '보통',
   'temper.cheerful': '기분 좋음',
@@ -292,7 +292,7 @@ const KO: Record<Key, string> = {
 
   'ch.patience': '손님 인내심이 줄어들어요',
   'ch.three': '주문이 커져요: 재료 3가지 주문이 흔해져요',
-  'ch.furious': '😡 격노한 손님이 늘어나요',
+  'ch.furious': '😡 진상 손님이 늘어나요',
   'ch.critic': '음식 평론가 🧐가 매일 찾아와요',
   'ch.ten': '하루 손님이 최대 10명까지 늘어나요',
   'ch.four': '재료 4가지를 주문하는 손님이 생겨요',
@@ -315,7 +315,7 @@ const INGREDIENT_KO: Record<string, string> = {
   pizza: '피자 조각',
   watermelon: '수박',
   eggplant: '가지',
-  salmon: '연어 필레',
+  salmon: '연어 필렛',
   sausage: '소시지',
   banana: '바나나',
   croissant: '크루아상',
