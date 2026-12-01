@@ -783,7 +783,10 @@ main {
   border: 3px solid var(--ink);
   border-radius: 22px;
   padding: 20px 22px 18px;
-  max-width: min(480px, calc(100vw - 32px));
+  /* fixed width and pinned to the top, so switching language never moves the buttons */
+  width: min(480px, calc(100vw - 32px));
+  max-width: none;
+  margin: 12px auto auto;
   max-height: calc(100vh - 24px);
   background: var(--cream);
   color: var(--ink);
@@ -819,8 +822,16 @@ main {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
+.help-top {
+  height: 38px;
+}
 .help-top h2 {
   margin: 0 !important;
+  white-space: nowrap;
+  line-height: 38px;
+}
+.help-top .lang-switch {
+  margin-left: auto;
 }
 .lang-switch {
   display: flex;
@@ -831,8 +842,16 @@ main {
   font-weight: 800;
   color: var(--muted);
 }
-.card .lang-switch {
-  margin-top: 12px;
+/* on the start card the switch sits in the top-right corner, and the card is pinned by its top */
+#home-card {
+  top: max(14px, 12%);
+  transform: translateX(-50%);
+  padding-top: 42px;
+}
+#home-card .lang-switch {
+  position: absolute;
+  top: 10px;
+  right: 12px;
 }
 .lang-btn {
   padding: 4px 12px;
