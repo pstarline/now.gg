@@ -19,7 +19,6 @@ const SPLIT_MS = 380;
 const FLY_MS = 520;
 const SETTLE_MS = 1000;
 const BOARD_SHARE = 0.62; // portrait: top part is the board; landscape: left part
-const TICKET_SPACE = 66; // landscape: room left above the board for the order ticket
 
 type Phase = 'cut' | 'choose' | 'weigh' | 'done';
 
@@ -50,6 +49,7 @@ export class Cutter {
   private missText = '';
   private raf = 0;
   hint: string | null = null;
+  private topInset = 0; // room kept free at the top for the order ticket
 
   /** Fired once the knife stroke has split the food. */
   onCut: () => void = () => {};
@@ -97,8 +97,16 @@ export class Cutter {
   /** Where the cutting board sits in the canvas. */
   private get boardRect() {
     return this.landscape
-      ? { x: 0, y: TICKET_SPACE, w: this.w * BOARD_SHARE, h: this.h - TICKET_SPACE }
-      : { x: 0, y: 0, w: this.w, h: this.h * BOARD_SHARE };
+      ? { x: 0, y: this.topInset, w: this.w * BOARD_SHARE, h: this.h - this.topInset }
+      : { x: 0, y: this.topInset, w: this.w, h: this.h * BOARD_SHARE - this.topInset };
+  }
+
+  /** Keep the top `px` of the canvas clear (the order ticket sits there) and re-fit the board. */
+  setTopInset(px: number): void {
+    const next = Math.max(0, Math.round(px));
+    if (next === this.topInset) return;
+    this.topInset = next;
+    this.layout();
   }
 
   /** True once the knife has gone through (the ingredient can no longer be swapped). */
@@ -357,7 +365,7 @@ export class Cutter {
     const pc = this.pieces!.shapes[this.selected];
     const b = bbox(pc.map(this.toScreen));
     const g = this.scaleGeom();
-    const room = this.landscape ? g.plateY * 0.8 : Math.max(30, g.plateY - this.h * BOARD_SHARE);
+    const room = this.landscape ? Math.max(30, g.plateY - this.topInset - 10) : Math.max(30, g.plateY - this.h * BOARD_SHARE);
     const k = Math.min(1, (g.width * 0.85) / b.w, 100 / b.h, room / b.h);
     const from = add(this.pieceCenter(pc), this.pieceOffset(this.selected));
     const to = { x: g.cx, y: g.plateY - 6 - (b.h * k) / 2 };
@@ -495,19 +503,22 @@ export class Cutter {
 
   private drawHint(text: string): void {
     const { ctx } = this;
-    ctx.save();
-    ctx.font = '600 15px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = this.ink();
-    ctx.globalAlpha = 0.6;
-    ctx.textAlign = 'center';
     const br = this.boardRect;
-    if (this.landscape) {
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(text, br.x + br.w / 2, br.y + br.h - 4);
-    } else {
-      ctx.textBaseline = 'top';
-      ctx.fillText(text, this.w / 2, br.y + br.h + 4);
-    }
+    ctx.save();
+    ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+    const w = ctx.measureText(text).width + 24;
+    const cx = br.x + br.w / 2;
+    const y = this.landscape ? br.y + br.h - 34 : br.y + br.h + 4;
+    roundRectPath(ctx, cx - w / 2, y, w, 28, 14);
+    ctx.fillStyle = 'rgba(255, 248, 236, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = OUTLINE;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, y + 15);
     ctx.restore();
   }
 

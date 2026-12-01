@@ -264,24 +264,32 @@ function renderTicket(): void {
     .map((it, i) => {
       const done = prepared[i];
       const active = !done && onBoard?.itemIndex === i;
-      const mark = done ? `✓ ${Math.round(done.grams)}g` : active ? 'on board' : '';
+      const mark = done ? `✓ ${Math.round(done.grams)}g` : active && onBoard ? `on board · whole ${onBoard.item.total}g` : '';
       return `<li class="${done ? 'done' : active ? 'active' : ''}"><span>${it.def.emoji} ${itemName(it)}</span><em>${mark}</em></li>`;
     })
     .join('');
-  const board = onBoard && !prepared[onBoard.itemIndex] ? `<div class="ticket-board">On board: whole ${onBoard.def.name.toLowerCase()}, ${onBoard.item.total}g</div>` : '';
+  // a wrong pick is not any item's match, so say what is actually on the board
+  const wrongPick = onBoard && !prepared[onBoard.itemIndex] && onBoard.def.id !== visit.items[onBoard.itemIndex].def.id;
+  const board = wrongPick ? `<div class="ticket-board">On board: whole ${onBoard!.def.name.toLowerCase()}, ${onBoard!.item.total}g</div>` : '';
   $('ticket').innerHTML = `
-    <div class="avatar">${customerAvatar(visit.customer, arrivalMood(visit.happiness))}</div>
-    <div class="ticket-text">
+    <div class="ticket-head">
+      <div class="avatar">${customerAvatar(visit.customer, arrivalMood(visit.happiness))}</div>
       <div class="ticket-who">${visit.critic ? '🧐 Critic ' : ''}${visit.customer.name}'s order</div>
       <div class="gauge small">${gaugeHtml(visit.happiness, true, visit.critic)}</div>
       <div class="patience"><span aria-hidden="true">⏳</span><span class="patience-track"><span id="patience-fill" class="patience-fill"></span></span><span id="patience-secs" class="patience-secs"></span></div>
-      <ul class="ticket-items">${rows}</ul>
-      ${board}
-    </div>`;
+    </div>
+    <ul class="ticket-items">${rows}</ul>
+    ${board}`;
   renderPatience();
 }
 
 const nextUnfinished = () => prepared.findIndex((p) => p === null);
+
+// keep the cutting board below the ticket, however tall the order makes it
+new ResizeObserver(() => {
+  const t = $('ticket');
+  cutter.setTopInset(t.offsetTop + t.offsetHeight + 10);
+}).observe($('ticket'));
 
 function renderBins(): void {
   const locked = cutter.isCut;
