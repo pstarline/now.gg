@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#FFF7EC" />
+    <meta name="description" content="A daily kitchen puzzle: slice each ingredient to the exact weight the customer ordered." />
+    <title>Eyeball Chef</title>
+    <meta name="claude:viewport-fit-sides" content="cover" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand"><span aria-hidden="true">🔪</span> Eyeball Chef</div>
+        <button id="help-btn" class="icon-btn" aria-label="How to play">?</button>
+      </header>
+
+      <main>
+        <!-- 1. Today's order ticket -->
+        <section id="screen-order" class="screen">
+          <div class="ticket">
+            <div class="ticket-head">
+              <span id="ticket-title" class="ticket-title">ORDER</span>
+              <span id="order-no" class="ticket-no"></span>
+            </div>
+            <div id="order-date" class="ticket-date"></div>
+            <ul id="order-list" class="ticket-list"></ul>
+            <div class="ticket-foot">Cut each item as close to the order as you can.</div>
+          </div>
+          <button id="start-btn" class="btn primary">Start cutting</button>
+        </section>
+
+        <!-- 2. Cutting board -->
+        <section id="screen-cut" class="screen">
+          <div class="cut-head">
+            <div id="cut-progress" class="progress" aria-label="Progress"></div>
+            <div id="cut-target" class="cut-target"></div>
+            <div id="cut-sub" class="cut-sub"></div>
+          </div>
+          <div class="board-wrap"><canvas id="board" aria-label="Cutting board"></canvas></div>
+          <div id="cut-result" class="cut-result is-hidden">
+            <div id="grade" class="grade"></div>
+            <div id="grade-detail" class="grade-detail"></div>
+            <button id="next-btn" class="btn primary">Next</button>
+          </div>
+        </section>
+
+        <!-- 3. Results -->
+        <section id="screen-done" class="screen">
+          <h1 id="done-title" class="done-title">Order up!</h1>
+          <div id="done-row" class="done-row"></div>
+          <div id="done-total" class="done-total"></div>
+          <ul id="done-list" class="done-list"></ul>
+          <button id="share-btn" class="btn primary">Share result</button>
+          <div id="stats" class="stats"></div>
+          <div id="countdown" class="countdown"></div>
+          <button id="practice-btn" class="btn ghost">Practice kitchen</button>
+          <button id="today-btn" class="btn ghost">Back to today's order</button>
+        </section>
+      </main>
+
+      <dialog id="help" class="help">
+        <h2 tabindex="-1" autofocus>How to play</h2>
+        <p>🧾 Each day a customer sends the same order to every chef in the world.</p>
+        <p>🔪 Drag one straight line across each ingredient to slice it.</p>
+        <p>⚖️ Get the piece as close as you can to the weight they ordered.</p>
+        <p class="legend">🟩 within 1% &nbsp; 🟨 within 3% &nbsp; 🟧 within 6% &nbsp; 🟥 more</p>
+        <p class="muted">A new order arrives every day at midnight.</p>
+        <button id="help-close" class="btn primary">Let's cook</button>
+      </dialog>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
