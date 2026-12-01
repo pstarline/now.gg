@@ -1,7 +1,7 @@
 // Cloudflare Workers static-site settings: serve the built game from ./dist.
 // The name must match the project name in the Cloudflare dashboard.
 {
-  "name": "now-gg",
+  "name": "eyeball-chef",
   "compatibility_date": "2025-06-01",
   "assets": {
     "directory": "./dist",
