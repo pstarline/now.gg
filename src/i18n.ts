@@ -210,7 +210,7 @@ const KO: Record<Key, string> = {
   'ending.best': '최고 별점',
   'ending.new': '새 가게 열기',
 
-  'kitchen.pantry': '재료 칸',
+  'kitchen.pantry': '재료',
   'kitchen.serve': '서빙 →',
   'kitchen.nextItem': '다음 재료 →',
   'ticket.order': '{name}의 주문',
