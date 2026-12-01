@@ -1,10 +1,10 @@
 // The counter: a cutting board on top and a kitchen scale below.
 // Phases: cut (drag a knife stroke) -> choose (tap a piece) -> weigh (piece flies onto the scale).
 
-import type { OrderItem } from './daily';
+import type { OrderItem } from './order';
 import { type Pt, add, area, bbox, centroid, cutBySegment, dot, len, mul, norm, pointInPolygon, sub } from './geometry';
 import type { Shape } from './ingredients';
-import { drawShape, rotation, roundRectPath, tracePoly, transformShape } from './render';
+import { drawShape, OUTLINE, rotation, roundRectPath, strokePiece, tracePoly, transformShape } from './render';
 import type { Grade } from './scoring';
 
 export const GRADE_COLOR: Record<Grade, string> = {
@@ -18,7 +18,8 @@ const MIN_DRAG_PX = 24;
 const SPLIT_MS = 380;
 const FLY_MS = 520;
 const SETTLE_MS = 1000;
-const BOARD_SHARE = 0.62; // top part of the canvas is the board, the rest is the scale
+const BOARD_SHARE = 0.62; // portrait: top part is the board; landscape: left part
+const TICKET_SPACE = 66; // landscape: room left above the board for the order ticket
 
 type Phase = 'cut' | 'choose' | 'weigh' | 'done';
 
@@ -68,9 +69,11 @@ export class Cutter {
     new ResizeObserver(() => this.layout()).observe(canvas);
   }
 
-  load(item: OrderItem): void {
+  /** Put an ingredient on the board, or clear it (null) while waiting for one. */
+  load(item: OrderItem | null): void {
     this.item = item;
-    this.local = transformShape(item.shape, rotation(item.angle), 1);
+    this.local = item ? transformShape(item.shape, rotation(item.angle), 1) : null;
+    this.placed = null;
     this.phase = 'cut';
     this.pieces = null;
     this.selected = -1;
@@ -82,8 +85,20 @@ export class Cutter {
 
   // ---------- layout ----------
 
-  private get boardH(): number {
-    return this.h * BOARD_SHARE;
+  private get landscape(): boolean {
+    return this.w > this.h * 1.15;
+  }
+
+  /** Where the cutting board sits in the canvas. */
+  private get boardRect() {
+    return this.landscape
+      ? { x: 0, y: TICKET_SPACE, w: this.w * BOARD_SHARE, h: this.h - TICKET_SPACE }
+      : { x: 0, y: 0, w: this.w, h: this.h * BOARD_SHARE };
+  }
+
+  /** True once the knife has gone through (the ingredient can no longer be swapped). */
+  get isCut(): boolean {
+    return this.pieces !== null;
   }
 
   private layout(): void {
@@ -96,9 +111,10 @@ export class Cutter {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.local) {
       const b = bbox(this.local.outline);
-      this.scale = Math.min((this.w * 0.8) / b.w, (this.boardH * 0.74) / b.h);
+      const br = this.boardRect;
+      this.scale = Math.min((br.w * 0.8) / b.w, (br.h * 0.7) / b.h);
       const mid = { x: b.minX + b.w / 2, y: b.minY + b.h / 2 };
-      this.center = sub({ x: this.w / 2, y: this.boardH / 2 + 4 }, mul(mid, this.scale));
+      this.center = sub({ x: br.x + br.w / 2, y: br.y + br.h / 2 + 6 }, mul(mid, this.scale));
       this.placed = transformShape(this.local, this.toScreen, this.scale);
     }
     this.requestDraw();
@@ -108,7 +124,15 @@ export class Cutter {
   private toLocal = (p: Pt): Pt => mul(sub(p, this.center), 1 / this.scale);
 
   private scaleGeom() {
-    const regionTop = this.boardH;
+    if (this.landscape) {
+      const regionX = this.w * BOARD_SHARE;
+      const regionW = this.w - regionX;
+      const width = Math.min(regionW * 0.8, 230);
+      const baseH = Math.min(this.h * 0.3, 110);
+      const baseTop = this.h * 0.52;
+      return { cx: regionX + regionW / 2, width, baseTop, baseH, plateY: baseTop - 18 };
+    }
+    const regionTop = this.h * BOARD_SHARE;
     const regionH = this.h - regionTop;
     const width = Math.min(this.w * 0.64, 260);
     const baseTop = regionTop + regionH * 0.4;
@@ -235,7 +259,11 @@ export class Cutter {
     const { ctx } = this;
     const now = performance.now();
     ctx.clearRect(0, 0, this.w, this.h);
-    if (!this.placed || !this.local) return;
+    if (!this.placed || !this.local) {
+      this.drawEmptyBoard();
+      this.drawScale(0, 0);
+      return;
+    }
 
     let animating = false;
     this.drawBoard();
@@ -288,10 +316,12 @@ export class Cutter {
       ctx.translate(pos.x, pos.y + (fly.t >= 1 ? dip : 0));
       ctx.scale(k, k);
       ctx.translate(-c.x, -c.y);
+      const screen = pc.map(this.toScreen);
       ctx.beginPath();
-      tracePoly(ctx, pc.map(this.toScreen));
+      tracePoly(ctx, screen);
       ctx.clip();
       drawShape(ctx, this.placed);
+      strokePiece(ctx, screen);
       ctx.restore();
     }
 
@@ -316,7 +346,8 @@ export class Cutter {
     const pc = this.pieces!.shapes[this.selected];
     const b = bbox(pc.map(this.toScreen));
     const g = this.scaleGeom();
-    const k = Math.min(1, (g.width * 0.85) / b.w, 90 / b.h, Math.max(30, g.plateY - this.boardH) / b.h);
+    const room = this.landscape ? g.plateY * 0.8 : Math.max(30, g.plateY - this.h * BOARD_SHARE);
+    const k = Math.min(1, (g.width * 0.85) / b.w, 100 / b.h, room / b.h);
     const from = add(this.pieceCenter(pc), this.pieceOffset(this.selected));
     const to = { x: g.cx, y: g.plateY - 6 - (b.h * k) / 2 };
     return { from, to, k, t };
@@ -326,27 +357,67 @@ export class Cutter {
     const { ctx } = this;
     ctx.save();
     ctx.translate(offset.x, offset.y);
+    const screen = pc.map(this.toScreen);
     ctx.beginPath();
-    tracePoly(ctx, pc.map(this.toScreen));
+    tracePoly(ctx, screen);
     ctx.clip();
     ctx.globalAlpha = alpha;
     drawShape(ctx, this.placed!);
+    strokePiece(ctx, screen);
+    ctx.restore();
+  }
+
+  private boardFrame(x: number, y: number, w: number, h: number): void {
+    const { ctx } = this;
+    roundRectPath(ctx, x, y + 7, w, h, 22);
+    ctx.fillStyle = 'rgba(90, 50, 20, 0.22)';
+    ctx.fill();
+    roundRectPath(ctx, x, y, w, h, 22);
+    ctx.fillStyle = '#E9CFA3';
+    ctx.fill();
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // wood grain
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, 22);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(150, 95, 45, 0.25)';
+    ctx.lineWidth = 2;
+    for (let gy = y + 18; gy < y + h; gy += 26) {
+      ctx.beginPath();
+      ctx.moveTo(x, gy);
+      ctx.bezierCurveTo(x + w * 0.3, gy - 6, x + w * 0.6, gy + 6, x + w, gy - 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawEmptyBoard(): void {
+    const br = this.boardRect;
+    const w = br.w * 0.82;
+    const h = br.h * 0.68;
+    this.boardFrame(br.x + (br.w - w) / 2, br.y + (br.h - h) / 2, w, h);
+    const { ctx } = this;
+    ctx.save();
+    ctx.font = '700 16px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = OUTLINE;
+    ctx.globalAlpha = 0.55;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.landscape ? 'Pick the ingredient from the pantry →' : 'Pick the ingredient from the pantry', br.x + br.w / 2, br.y + br.h / 2);
     ctx.restore();
   }
 
   private drawBoard(): void {
     const b = bbox(this.placed!.outline);
-    const pad = 24;
-    const x = Math.max(8, b.minX - pad);
-    const y = Math.max(8, b.minY - pad);
-    const w = Math.min(this.w - 8, b.maxX + pad) - x;
-    const h = Math.min(this.boardH - 4, b.maxY + pad) - y;
-    roundRectPath(this.ctx, x, y + 6, w, h, 22);
-    this.ctx.fillStyle = 'rgba(120, 80, 40, 0.18)';
-    this.ctx.fill();
-    roundRectPath(this.ctx, x, y, w, h, 22);
-    this.ctx.fillStyle = '#EBD6B3';
-    this.ctx.fill();
+    const br = this.boardRect;
+    const pad = 26;
+    const x = Math.max(br.x + 6, b.minX - pad);
+    const y = Math.max(br.y + 4, b.minY - pad);
+    const w = Math.min(br.x + br.w - 6, b.maxX + pad) - x;
+    const h = Math.min(br.y + br.h - 10, b.maxY + pad) - y;
+    this.boardFrame(x, y, w, h);
   }
 
   private drawScale(reading: number, dip: number): void {
@@ -356,16 +427,21 @@ export class Cutter {
     // stem + plate
     ctx.fillStyle = '#AEB6BE';
     ctx.fillRect(g.cx - 10, g.plateY + dip, 20, g.baseTop - g.plateY);
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(g.cx - 10, g.plateY + dip, 20, g.baseTop - g.plateY);
     roundRectPath(ctx, left - g.width * 0.06, g.plateY - 6 + dip, g.width * 1.12, 10, 5);
     ctx.fillStyle = '#C9D0D6';
     ctx.fill();
+    ctx.stroke();
     // body
     roundRectPath(ctx, left, g.baseTop + 5, g.width, g.baseH, 18);
     ctx.fillStyle = 'rgba(40, 50, 60, 0.18)';
     ctx.fill();
     roundRectPath(ctx, left, g.baseTop, g.width, g.baseH, 18);
-    ctx.fillStyle = '#DDE2E7';
+    ctx.fillStyle = '#E3B864';
     ctx.fill();
+    ctx.stroke();
     // display
     const dw = g.width * 0.6;
     const dh = Math.min(44, g.baseH * 0.55);
@@ -374,6 +450,7 @@ export class Cutter {
     roundRectPath(ctx, dx, dy, dw, dh, 8);
     ctx.fillStyle = '#1F2A25';
     ctx.fill();
+    ctx.stroke();
     ctx.font = `700 ${Math.round(dh * 0.58)}px ui-monospace, 'SF Mono', Menlo, Consolas, monospace`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
@@ -412,8 +489,14 @@ export class Cutter {
     ctx.fillStyle = this.ink();
     ctx.globalAlpha = 0.6;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(text, this.w / 2, this.boardH + 4);
+    const br = this.boardRect;
+    if (this.landscape) {
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(text, br.x + br.w / 2, br.y + br.h - 4);
+    } else {
+      ctx.textBaseline = 'top';
+      ctx.fillText(text, this.w / 2, br.y + br.h + 4);
+    }
     ctx.restore();
   }
 
@@ -423,13 +506,14 @@ export class Cutter {
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.font = '700 15px system-ui, -apple-system, sans-serif';
     const w = ctx.measureText(text).width + 28;
-    roundRectPath(ctx, (this.w - w) / 2, 10, w, 34, 17);
+    const cx = this.boardRect.x + this.boardRect.w / 2;
+    roundRectPath(ctx, cx - w / 2, this.boardRect.y + 8, w, 34, 17);
     ctx.fillStyle = color;
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, this.w / 2, 27);
+    ctx.fillText(text, cx, this.boardRect.y + 25);
     ctx.restore();
   }
 }

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { makeOrder } from '../src/daily';
-import { orderNumber, previousDayKey } from '../src/dates';
+import { buy, customersToday, newGame, nextDay, serve, todaysVisits, unlockedIngredients, STARTER_INGREDIENTS, type GameState } from '../src/game';
 import { area, cutBySegment, isSimplePolygon, labelPoint, pointInPolygon, type Pt } from '../src/geometry';
 import { INGREDIENTS } from '../src/ingredients';
 import { createRng } from '../src/rng';
-import { gradeFor, scoreWeighed } from '../src/scoring';
+import { gradeFor } from '../src/scoring';
 
 const square: Pt[] = [
   { x: 0, y: 0 },
@@ -78,42 +77,70 @@ describe('ingredients', () => {
   });
 });
 
-describe('daily order', () => {
-  it('is the same for everyone on the same day', () => {
-    const a = makeOrder('2026-12-01', 1);
-    const b = makeOrder('2026-12-01', 1);
-    expect(a.items.map((i) => [i.def.id, i.total, i.target])).toEqual(b.items.map((i) => [i.def.id, i.total, i.target]));
-    expect(a.items[0].shape.outline).toEqual(b.items[0].shape.outline);
+describe('shop progress', () => {
+  const fresh = (): GameState => newGame('test-seed');
+
+  it('starts with the starter pantry and three customers', () => {
+    const s = fresh();
+    expect(unlockedIngredients(s).map((d) => d.id).sort()).toEqual([...STARTER_INGREDIENTS].sort());
+    expect(customersToday(s)).toBe(3);
   });
 
-  it('changes from day to day', () => {
-    const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
-    const sigs = days.map((d) => JSON.stringify(makeOrder(d, 0).items.map((i) => [i.def.id, i.target])));
-    expect(new Set(sigs).size).toBeGreaterThan(1);
+  it('gives the same customers for the same save and day', () => {
+    const a = todaysVisits(fresh()).map((v) => [v.customer.name, v.item.def.id, v.item.target]);
+    const b = todaysVisits(fresh()).map((v) => [v.customer.name, v.item.def.id, v.item.target]);
+    expect(a).toEqual(b);
   });
 
-  it('has 5 distinct ingredients with sensible targets', () => {
-    for (let d = 1; d <= 60; d++) {
-      const order = makeOrder(`2027-01-${d}`, d);
-      expect(order.items).toHaveLength(5);
-      expect(new Set(order.items.map((i) => i.def.id)).size).toBe(5);
-      expect(order.items[0].isHalf).toBe(true);
-      for (const item of order.items) {
-        expect(item.target).toBeGreaterThan(0);
-        expect(item.target).toBeLessThan(item.total);
+  it('only orders ingredients the shop has unlocked', () => {
+    const s = fresh();
+    for (let d = 0; d < 15; d++) {
+      const ids = new Set(unlockedIngredients(s).map((x) => x.id));
+      for (const v of todaysVisits(s)) {
+        expect(ids.has(v.item.def.id)).toBe(true);
+        expect(v.item.target).toBeGreaterThan(0);
+        expect(v.item.target).toBeLessThan(v.item.total);
       }
+      nextDay(s);
     }
   });
-});
 
-describe('dates', () => {
-  it('numbers orders from launch day', () => {
-    expect(orderNumber('2026-12-01')).toBe(1);
-    expect(orderNumber('2026-12-31')).toBe(31);
-    expect(orderNumber('2027-03-01')).toBe(91);
+  it('pays, tips and remembers satisfaction', () => {
+    const s = fresh();
+    const visit = todaysVisits(s)[0];
+    const r = serve(s, visit, visit.item.def, visit.item.total, visit.item.target);
+    expect(r.grade).toBe('perfect');
+    expect(r.paid).toBeGreaterThan(0);
+    expect(r.tip).toBeGreaterThan(0);
+    expect(s.money).toBe(r.paid + r.tip);
+    expect(s.ratings).toEqual([100]);
   });
-  it('finds the previous day across months', () => {
-    expect(previousDayKey('2027-01-01')).toBe('2026-12-31');
+
+  it('pays nothing for the wrong ingredient', () => {
+    const s = fresh();
+    const visit = todaysVisits(s)[0];
+    const other = unlockedIngredients(s).find((d) => d.id !== visit.item.def.id)!;
+    const r = serve(s, visit, other, 300, visit.item.target);
+    expect(r.wrongItem).toBe(true);
+    expect(r.paid + r.tip).toBe(0);
+    expect(r.satisfaction).toBe(0);
+  });
+
+  it('buys upgrades only with enough money, and they unlock ingredients', () => {
+    const s = fresh();
+    expect(buy(s, 'fruit')).toBe(false);
+    s.money = 100;
+    expect(buy(s, 'fruit')).toBe(true);
+    expect(s.money).toBe(75);
+    expect(unlockedIngredients(s).some((d) => d.id === 'watermelon')).toBe(true);
+    expect(buy(s, 'fruit')).toBe(false); // already owned
+  });
+
+  it('the neon sign brings one more customer', () => {
+    const s = fresh();
+    s.money = 100;
+    buy(s, 'neon');
+    expect(customersToday(s)).toBe(4);
   });
 });
 
@@ -128,16 +155,7 @@ describe('scoring', () => {
   it('gives Perfect for an exactly even split of a half order', () => {
     const c = cutBySegment(square, { x: 5, y: -1 }, { x: 5, y: 11 });
     if (!c.ok) throw new Error('cut failed');
-    const grams = c.areas.map((a) => (a / 100) * 270);
-    expect(scoreWeighed(grams[0], 270, 135, 'Baguette', '🥖').grade).toBe('perfect');
-    expect(scoreWeighed(grams[1], 270, 135, 'Baguette', '🥖').grade).toBe('perfect');
-  });
-
-  it('scores the piece the player put on the scale', () => {
-    const r = scoreWeighed(198, 500, 200, 'Steak', '🥩');
-    expect(r.errorGrams).toBe(2);
-    expect(r.grade).toBe('perfect');
-    // serving the other piece of the same cut is way off
-    expect(scoreWeighed(302, 500, 200, 'Steak', '🥩').grade).toBe('miss');
+    const pct = (Math.abs((c.areas[0] / 100) * 270 - 135) / 270) * 100;
+    expect(gradeFor(pct)).toBe('perfect');
   });
 });

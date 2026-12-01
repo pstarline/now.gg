@@ -1,102 +1,178 @@
-// Customers: a simple flat character drawn as SVG, plus what they say.
-// Each order item gets a customer built from the day's seed, so everyone meets the same people.
+// Customers: warm, outlined upper-body characters drawn as SVG, plus what they say.
+// Everything comes from a seed, so a save's customers stay the same across reloads.
 
-import type { OrderItem } from './daily';
+import type { OrderItem } from './order';
 import { createRng } from './rng';
 import type { Grade } from './scoring';
 
 export type Mood = 'neutral' | 'happy' | 'delighted' | 'unhappy';
 
+type HairStyle = 'short' | 'curly' | 'bob' | 'bun' | 'ponytail' | 'cap' | 'beanie' | 'bald';
+
 export interface Customer {
   name: string;
   skin: string;
   hair: string;
-  hairStyle: 'short' | 'bob' | 'bun' | 'cap' | 'bald';
+  hairStyle: HairStyle;
   shirt: string;
+  hat: string;
+  glasses: boolean;
+  facial: 'none' | 'mustache' | 'beard';
 }
 
-const NAMES = ['Mina', 'Leo', 'Ava', 'Omar', 'Yuna', 'Theo', 'Sofia', 'Kai', 'Nora', 'Ravi', 'Ellie', 'Jun', 'Maya', 'Felix', 'Iris', 'Hugo'];
-const SKINS = ['#F6D3B3', '#E9B98F', '#C98E62', '#9C6644', '#6F4430'];
-const HAIRS = ['#2B1E16', '#5A3A22', '#A0612F', '#D8B26A', '#7A7A7A', '#B5452F'];
-const SHIRTS = ['#3D7DD8', '#2E9E5B', '#8E5BD6', '#E0A21B', '#D9534F', '#1F9AA8', '#E8743B'];
-const STYLES: Customer['hairStyle'][] = ['short', 'bob', 'bun', 'cap', 'bald'];
+export const INK = '#3B2A20';
+
+const NAMES = ['Mina', 'Leo', 'Ava', 'Omar', 'Yuna', 'Theo', 'Sofia', 'Kai', 'Nora', 'Ravi', 'Ellie', 'Jun', 'Maya', 'Felix', 'Iris', 'Hugo', 'Bea', 'Dante', 'Lena', 'Tomas'];
+const SKINS = ['#F8D8BC', '#EDBE98', '#D19A6E', '#A9714B', '#7A4E35'];
+const HAIRS = ['#2E211A', '#5C3B24', '#9A5A2C', '#D6AE68', '#8C8580', '#B8472E', '#3C3F57'];
+const SHIRTS = ['#4C86C6', '#4FA56B', '#9466C9', '#E2A63A', '#D8584E', '#2E9AA6', '#E07A45', '#6C7A89'];
+const HATS = ['#D8584E', '#2E9AA6', '#E2A63A', '#4C86C6', '#7A5BA8'];
+const STYLES: HairStyle[] = ['short', 'curly', 'bob', 'bun', 'ponytail', 'cap', 'beanie', 'bald'];
 
 export function customerFor(seed: string, index: number): Customer {
   const rng = createRng(`${seed}:customer:${index}`);
   // shuffle once per day so no two customers on the same day share a name
   const names = createRng(`${seed}:names`).shuffle(NAMES);
+  const roll = rng.next();
   return {
     name: names[index % names.length],
     skin: rng.pick(SKINS),
     hair: rng.pick(HAIRS),
     hairStyle: rng.pick(STYLES),
     shirt: rng.pick(SHIRTS),
+    hat: rng.pick(HATS),
+    glasses: rng.next() < 0.28,
+    facial: roll < 0.15 ? 'beard' : roll < 0.35 ? 'mustache' : 'none',
   };
 }
 
-export function moodFor(grade: Grade): Mood {
+export function moodFor(grade: Grade, wrongItem = false): Mood {
+  if (wrongItem) return 'unhappy';
   if (grade === 'perfect') return 'delighted';
   if (grade === 'great') return 'happy';
   if (grade === 'ok') return 'neutral';
   return 'unhappy';
 }
 
-function hairSvg(c: Customer): string {
+// ---------- drawing (customer space: 260 x 320, head centre 130,118) ----------
+
+const line = `stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"`;
+
+function hair(c: Customer, back: boolean): string {
+  const f = `fill="${c.hair}" ${line}`;
+  if (back) {
+    if (c.hairStyle === 'bob') return `<path d="M56 158 C44 70 88 40 130 40 C172 40 216 70 204 158 Z" ${f}/>`;
+    if (c.hairStyle === 'ponytail') return `<path d="M184 90 C230 96 238 156 214 196 C204 166 198 134 180 112Z" ${f}/>`;
+    if (c.hairStyle === 'bun') return `<circle cx="130" cy="44" r="24" ${f}/>`;
+    return '';
+  }
   switch (c.hairStyle) {
     case 'short':
-      return `<path d="M26 44 C26 22 74 22 74 44 C70 34 60 30 50 30 C40 30 30 34 26 44Z" fill="${c.hair}"/>`;
-    case 'bob':
-      return `<path d="M24 58 C18 24 82 24 76 58 L70 58 C72 40 62 32 50 32 C38 32 28 40 30 58Z" fill="${c.hair}"/>`;
+    case 'ponytail':
     case 'bun':
-      return `<circle cx="50" cy="20" r="9" fill="${c.hair}"/><path d="M26 44 C26 22 74 22 74 44 C68 33 32 33 26 44Z" fill="${c.hair}"/>`;
+      return `<path d="M64 116 C56 52 108 38 138 42 C182 46 206 78 196 118 C186 94 168 82 150 86 C124 92 100 80 90 74 C78 86 70 100 64 116Z" ${f}/>`;
+    case 'curly': {
+      const bumps = Array.from({ length: 9 }, (_, i) => {
+        const a = Math.PI * (1.05 + (0.9 * i) / 8);
+        return `<circle cx="${(130 + 62 * Math.cos(a)).toFixed(1)}" cy="${(116 + 62 * Math.sin(a)).toFixed(1)}" r="20" ${f}/>`;
+      }).join('');
+      return `${bumps}<path d="M74 110 C80 70 180 70 186 110 C160 96 100 96 74 110Z" fill="${c.hair}"/>`;
+    }
+    case 'bob':
+      return `<path d="M64 120 C60 60 100 44 132 46 C170 48 200 72 196 120 C180 96 160 86 140 88 C118 92 96 88 84 84 C74 96 68 108 64 120Z" ${f}/>`;
     case 'cap':
-      return `<path d="M26 40 C26 20 74 20 74 40Z" fill="${c.shirt}"/><rect x="60" y="36" width="24" height="6" rx="3" fill="${c.shirt}"/>`;
+      return `<path d="M62 106 C62 50 198 50 198 106 Z" fill="${c.hat}" ${line}/>
+        <path d="M150 100 C190 92 228 96 240 110 C214 118 178 116 150 110Z" fill="${c.hat}" ${line}/>
+        <circle cx="130" cy="52" r="6" fill="${c.hat}" ${line}/>`;
+    case 'beanie':
+      return `<path d="M62 102 C62 38 198 38 198 102Z" fill="${c.hat}" ${line}/>
+        <rect x="58" y="90" width="144" height="24" rx="10" fill="${c.hat}" ${line}/>
+        <circle cx="130" cy="36" r="13" fill="#F4ECDD" ${line}/>`;
     case 'bald':
-      return '';
+      return `<path d="M66 128 C62 108 70 94 80 88 C78 104 78 116 82 130Z" ${f}/><path d="M194 128 C198 108 190 94 180 88 C182 104 182 116 178 130Z" ${f}/>`;
   }
 }
 
-function mouthSvg(mood: Mood): string {
+function eyes(mood: Mood): string {
+  const brows =
+    mood === 'unhappy'
+      ? `<path d="M90 106 L120 114 M170 106 L140 114" ${line} fill="none"/>`
+      : mood === 'delighted'
+        ? `<path d="M92 104 Q106 96 120 104 M140 104 Q154 96 168 104" ${line} fill="none"/>`
+        : `<path d="M94 110 Q106 104 118 110 M142 110 Q154 104 166 110" ${line} fill="none"/>`;
+  if (mood === 'delighted') {
+    return `${brows}<path d="M96 132 Q106 120 116 132 M144 132 Q154 120 164 132" ${line} fill="none"/>`;
+  }
+  const eye = (x: number) => `<circle cx="${x}" cy="130" r="6" fill="${INK}"/><circle cx="${x + 2}" cy="128" r="2" fill="#fff"/>`;
+  return `${brows}${eye(106)}${eye(154)}`;
+}
+
+function mouth(mood: Mood): string {
   switch (mood) {
     case 'delighted':
-      return '<path d="M40 56 Q50 68 60 56Z" fill="#7A2E22"/>';
+      return `<path d="M108 164 Q130 194 152 164 Z" fill="#8E3A2C" ${line}/><path d="M118 176 Q130 186 142 176" fill="#E77B6F"/>`;
     case 'happy':
-      return '<path d="M41 57 Q50 64 59 57" stroke="#3A2A20" stroke-width="3" fill="none" stroke-linecap="round"/>';
+      return `<path d="M112 166 Q130 182 148 166" ${line} fill="none"/>`;
     case 'neutral':
-      return '<path d="M42 59 L58 59" stroke="#3A2A20" stroke-width="3" stroke-linecap="round"/>';
+      return `<path d="M116 172 L144 172" ${line}/>`;
     case 'unhappy':
-      return '<path d="M41 62 Q50 55 59 62" stroke="#3A2A20" stroke-width="3" fill="none" stroke-linecap="round"/>';
+      return `<path d="M112 178 Q130 164 148 178" ${line} fill="none"/>`;
   }
 }
 
-function eyesSvg(mood: Mood): string {
-  if (mood === 'delighted') {
-    return '<path d="M36 46 Q40 41 44 46 M56 46 Q60 41 64 46" stroke="#3A2A20" stroke-width="3" fill="none" stroke-linecap="round"/>';
+function facialHair(c: Customer): string {
+  if (c.facial === 'mustache') {
+    return `<path d="M104 160 C114 150 126 152 130 158 C134 152 146 150 156 160 C146 168 136 166 130 162 C124 166 114 168 104 160Z" fill="${c.hair}" ${line}/>`;
   }
-  const brow =
-    mood === 'unhappy'
-      ? '<path d="M34 38 L44 41 M66 38 L56 41" stroke="#3A2A20" stroke-width="2.5" stroke-linecap="round"/>'
-      : '';
-  return `${brow}<circle cx="40" cy="46" r="3.2" fill="#3A2A20"/><circle cx="60" cy="46" r="3.2" fill="#3A2A20"/>`;
+  if (c.facial === 'beard') {
+    return `<path d="M70 132 C72 198 108 216 130 216 C152 216 188 198 190 132 C182 166 164 184 130 186 C96 184 78 166 70 132Z" fill="${c.hair}" ${line}/>`;
+  }
+  return '';
 }
 
-export function customerSvg(c: Customer, mood: Mood): string {
-  const blush = mood === 'delighted' || mood === 'happy' ? '<circle cx="33" cy="54" r="4" fill="#F28B82" opacity=".45"/><circle cx="67" cy="54" r="4" fill="#F28B82" opacity=".45"/>' : '';
-  return `<svg viewBox="0 0 100 100" aria-hidden="true">
-    <path d="M14 100 C14 76 30 68 50 68 C70 68 86 76 86 100Z" fill="${c.shirt}"/>
-    <rect x="43" y="60" width="14" height="12" rx="4" fill="${c.skin}"/>
-    <circle cx="50" cy="46" r="24" fill="${c.skin}"/>
-    ${hairSvg(c)}
-    ${eyesSvg(mood)}
+let uid = 0;
+
+/** The character as an SVG group, in customer space. */
+export function customerGroup(c: Customer, mood: Mood): string {
+  const id = `hc${uid++}`;
+  const blush = mood === 'happy' || mood === 'delighted' ? `<ellipse cx="88" cy="152" rx="11" ry="7" fill="#F08A7E" opacity=".45"/><ellipse cx="172" cy="152" rx="11" ry="7" fill="#F08A7E" opacity=".45"/>` : '';
+  return `<g>
+    <defs><clipPath id="${id}"><circle cx="130" cy="118" r="66"/></clipPath>
+      <clipPath id="${id}b"><path d="M18 320 C22 250 50 214 96 206 L164 206 C210 214 238 250 242 320 Z"/></clipPath></defs>
+    ${hair(c, true)}
+    <path d="M110 166 L110 214 Q130 226 150 214 L150 166Z" fill="${c.skin}" ${line}/>
+    <path d="M18 320 C22 250 50 214 96 206 L164 206 C210 214 238 250 242 320 Z" fill="${c.shirt}" ${line}/>
+    <g clip-path="url(#${id}b)"><path d="M196 214 C230 240 244 280 246 324 L190 324 C196 286 200 248 196 214Z" fill="#000" opacity=".12"/></g>
+    <path d="M100 208 Q130 240 160 208" fill="none" ${line}/>
+    <circle cx="64" cy="126" r="13" fill="${c.skin}" ${line}/>
+    <circle cx="196" cy="126" r="13" fill="${c.skin}" ${line}/>
+    <circle cx="130" cy="118" r="66" fill="${c.skin}" ${line}/>
+    <g clip-path="url(#${id})"><ellipse cx="190" cy="136" rx="42" ry="80" fill="#6E3214" opacity=".12"/></g>
     ${blush}
-    ${mouthSvg(mood)}
-  </svg>`;
+    ${facialHair(c)}
+    ${eyes(mood)}
+    <path d="M128 136 Q120 152 134 154" ${line} fill="none" stroke-width="3.5"/>
+    ${mouth(mood)}
+    ${c.glasses ? `<g ${line} fill="#FFFFFF" fill-opacity=".25"><circle cx="106" cy="130" r="18"/><circle cx="154" cy="130" r="18"/><path d="M124 128 Q130 122 136 128" fill="none"/></g>` : ''}
+    ${hair(c, false)}
+  </g>`;
 }
 
-export function orderLine(item: OrderItem): string {
+/** A round head-and-shoulders portrait for lists and tickets. */
+export function customerAvatar(c: Customer, mood: Mood): string {
+  return `<svg viewBox="30 20 200 200" aria-hidden="true">${customerGroup(c, mood)}</svg>`;
+}
+
+// ---------- what they say ----------
+
+export function orderLine(item: OrderItem, seed: string, index: number): string {
+  const rng = createRng(`${seed}:line:${index}`);
   const name = item.def.name.toLowerCase();
-  if (item.isHalf) return `Could you cut this ${name} in half?`;
-  return `A ${item.target}g piece of ${name}, please!`;
+  if (item.isHalf) {
+    return rng.pick([`Could you cut this ${name} in half?`, `Half a ${name}, please.`, `Just half of a ${name}, thanks!`]);
+  }
+  const t = item.target;
+  return rng.pick([`A ${t}g piece of ${name}, please!`, `Can I get ${t}g of ${name}?`, `I need exactly ${t}g of ${name}.`, `${t}g of ${name}, if you can.`]);
 }
 
 const REACTIONS: Record<Grade, string[]> = {
@@ -106,6 +182,8 @@ const REACTIONS: Record<Grade, string[]> = {
   miss: ["That's not what I ordered...", 'Are you sure about that?', 'Way off, chef!'],
 };
 
-export function reactionLine(grade: Grade, seed: string, index: number): string {
-  return createRng(`${seed}:reaction:${index}`).pick(REACTIONS[grade]);
+export function reactionLine(grade: Grade, wrongItem: boolean, wantedName: string, seed: string, index: number): string {
+  const rng = createRng(`${seed}:reaction:${index}`);
+  if (wrongItem) return rng.pick([`That's not ${wantedName.toLowerCase()}!`, `Um, I asked for ${wantedName.toLowerCase()}...`]);
+  return rng.pick(REACTIONS[grade]);
 }

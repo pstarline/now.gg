@@ -1,63 +1,42 @@
-// Saves today's progress and lifetime stats on the device.
-// Every read/write is guarded: storage can be unavailable (private mode, blocked).
+// Saves the shop on the device. Every read/write is guarded: storage can be unavailable.
 
-import { previousDayKey } from './dates';
-import type { CutResult, Grade } from './scoring';
+import { newGame, type GameState } from './game';
 
-const PREFIX = 'eyeball-chef:';
+const KEY = 'eyeball-chef:save';
 
-function read<T>(key: string): T | null {
+export function loadGame(): GameState {
   try {
-    const raw = localStorage.getItem(PREFIX + key);
-    return raw ? (JSON.parse(raw) as T) : null;
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as GameState;
+      if (s && s.v === 1) return s;
+    }
   } catch {
-    return null;
+    /* fall through to a new game */
   }
+  return newGame();
 }
 
-function write(key: string, value: unknown): void {
+export function saveGame(s: GameState): void {
   try {
-    localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     /* storage unavailable: the game still works, it just won't remember */
   }
 }
 
-export interface Stats {
-  played: number;
-  streak: number;
-  maxStreak: number;
-  lastDay: string | null;
-  grades: Record<Grade, number>;
+export function hasSeenHelp(): boolean {
+  try {
+    return localStorage.getItem('eyeball-chef:help-seen') === '1';
+  } catch {
+    return false;
+  }
 }
 
-const emptyStats = (): Stats => ({
-  played: 0,
-  streak: 0,
-  maxStreak: 0,
-  lastDay: null,
-  grades: { perfect: 0, great: 0, ok: 0, miss: 0 },
-});
-
-export const loadDay = (day: string): CutResult[] => read<CutResult[]>(`day:${day}`) ?? [];
-export const saveDay = (day: string, results: CutResult[]): void => write(`day:${day}`, results);
-
-export function loadStats(): Stats {
-  return { ...emptyStats(), ...(read<Stats>('stats') ?? {}) };
+export function markHelpSeen(): void {
+  try {
+    localStorage.setItem('eyeball-chef:help-seen', '1');
+  } catch {
+    /* ignore */
+  }
 }
-
-/** Call once when the day's order is finished. Safe to call twice. */
-export function recordFinishedDay(day: string, results: CutResult[]): Stats {
-  const stats = loadStats();
-  if (stats.lastDay === day) return stats;
-  stats.played += 1;
-  stats.streak = stats.lastDay === previousDayKey(day) ? stats.streak + 1 : 1;
-  stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
-  stats.lastDay = day;
-  for (const r of results) stats.grades[r.grade] += 1;
-  write('stats', stats);
-  return stats;
-}
-
-export const hasSeenHelp = (): boolean => read<boolean>('help-seen') === true;
-export const markHelpSeen = (): void => write('help-seen', true);

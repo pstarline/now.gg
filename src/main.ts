@@ -1,205 +1,317 @@
-// Screen flow: shop front -> serve 5 customers (cut, weigh) -> end of service.
+// Shop flow: home -> customer orders at the counter -> kitchen (pick, cut, weigh) -> serve -> ... -> closing summary -> upgrades.
 
-import { customerFor, customerSvg, moodFor, orderLine, reactionLine, type Customer } from './customer';
+import { customerAvatar, customerGroup, moodFor, orderLine, reactionLine, type Mood } from './customer';
 import { Cutter, GRADE_COLOR } from './cutter';
-import { makeOrder, type Order } from './daily';
-import { dayKey, formatCountdown, msUntilNextDay, orderNumber, parseDayKey } from './dates';
-import { GRADE_EMOJI, GRADE_LABEL, scoreWeighed, totalOff, type CutResult } from './scoring';
-import { hasSeenHelp, loadDay, loadStats, markHelpSeen, recordFinishedDay, saveDay } from './storage';
+import {
+  buy,
+  customersToday,
+  dayDone,
+  earnedToday,
+  newGame,
+  nextDay,
+  owns,
+  pulledItem,
+  rating,
+  serve,
+  todaysVisits,
+  unlockedIngredients,
+  UPGRADES,
+  type GameState,
+  type Visit,
+} from './game';
+import type { IngredientDef } from './ingredients';
+import { ticketLabel, type OrderItem } from './order';
+import { ingredientThumb } from './render';
+import { sceneSvg } from './scene';
+import { GRADE_EMOJI, GRADE_LABEL } from './scoring';
+import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const screens = {
-  order: $('screen-order'),
-  cut: $('screen-cut'),
-  done: $('screen-done'),
+  counter: $('screen-counter'),
+  kitchen: $('screen-kitchen'),
+  shop: $('screen-shop'),
 };
 
 const cutter = new Cutter($<HTMLCanvasElement>('board'));
 
-let day = dayKey();
-let order: Order = makeOrder(day, orderNumber(day));
-let customers: Customer[] = [];
-let results: CutResult[] = [];
-let index = 0;
-let countdownTimer = 0;
+let state: GameState = loadGame();
+let visits: Visit[] = todaysVisits(state);
+let onBoard: { def: IngredientDef; item: OrderItem } | null = null;
+let weighed: number | null = null;
+let shopReturn: () => void = showHome;
 
-const fmt = (g: number) => `${Math.round(g)}g`;
+const money = (n: number) => `$${n}`;
+const visitIndex = () => state.served.length;
+const currentVisit = () => visits[visitIndex()];
 
 function show(name: keyof typeof screens): void {
   for (const [key, el] of Object.entries(screens)) el.classList.toggle('is-active', key === name);
 }
 
-function setOrder(next: Order, saved: CutResult[]): void {
-  order = next;
-  customers = order.items.map((_, i) => customerFor(order.seed, i));
-  results = saved.slice(0, order.items.length);
-  index = results.length;
+function persist(): void {
+  saveGame(state);
 }
 
-// ---------- shop front ----------
+// ---------- HUD ----------
 
-function showOrder(): void {
-  $('ticket-title').textContent = order.practice ? 'PRACTICE' : 'TODAY';
-  $('order-no').textContent = order.practice ? '' : `#${order.number}`;
-  $('order-date').textContent = order.practice
-    ? 'Unlimited customers, no stats'
-    : parseDayKey(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  $('queue').innerHTML = customers
-    .map((c, i) => {
-      const r = results[i];
-      const mood = r ? moodFor(r.grade) : 'neutral';
-      const cls = r ? 'served' : i === index ? 'next' : '';
-      return `<div class="queue-item ${cls}">
-        <div class="avatar">${customerSvg(c, mood)}</div>
-        <div class="queue-name">${c.name}</div>
-        <div class="queue-mark">${r ? GRADE_EMOJI[r.grade] : ''}</div>
-      </div>`;
-    })
-    .join('');
-  const left = order.items.length - results.length;
-  $('queue-note').textContent = results.length
-    ? `${left} more ${left === 1 ? 'customer is' : 'customers are'} waiting.`
-    : `${order.items.length} customers are waiting. Cut what they ask for and weigh it.`;
-  $('start-btn').textContent = results.length ? 'Serve next customer' : 'Open the kitchen';
-  show('order');
+function updateHud(bumpMoney = false): void {
+  $('hud-day').textContent = `Day ${state.day}`;
+  $('hud-served').textContent = `👤 ${state.served.length}/${customersToday(state)}`;
+  const r = rating(state);
+  $('hud-rating').textContent = `${r === null ? '😊' : r >= 80 ? '😄' : r >= 55 ? '🙂' : '😟'} ${r === null ? '–' : `${r}%`}`;
+  const m = $('hud-money');
+  m.textContent = money(state.money);
+  if (bumpMoney) {
+    m.classList.remove('bump');
+    void m.offsetWidth;
+    m.classList.add('bump');
+  }
 }
 
-// ---------- serving ----------
+// ---------- counter ----------
 
-function renderProgress(): void {
-  $('cut-progress').innerHTML = order.items
-    .map((_, i) => `<span class="${results[i]?.grade ?? (i === index ? 'current' : '')}"></span>`)
-    .join('');
+function renderScene(mood?: Mood, arriving = false): void {
+  const visit = currentVisit();
+  $('scene').innerHTML = sceneSvg({
+    customer: mood && visit ? customerGroup(visit.customer, mood) : undefined,
+    arriving,
+    plants: owns(state, 'plants'),
+    tipjar: owns(state, 'tipjar'),
+    neon: owns(state, 'neon'),
+  });
 }
 
-function showCustomer(mood: Parameters<typeof customerSvg>[1]): void {
-  $('customer').innerHTML = customerSvg(customers[index], mood);
+function hideCounterUi(): void {
+  for (const id of ['bubble', 'pay', 'to-kitchen', 'next-customer', 'home-card', 'summary-card']) $(id).hidden = true;
 }
 
-function showCut(): void {
-  const item = order.items[index];
-  const c = customers[index];
-  showCustomer('neutral');
-  const avatar = $('customer');
-  avatar.classList.remove('arrive');
-  void avatar.offsetWidth; // restart the walk-in animation
-  avatar.classList.add('arrive');
-  $('bubble-name').textContent = c.name;
-  $('bubble-text').textContent = orderLine(item);
-  $('bubble-sub').textContent = `${item.def.emoji} Whole ${item.def.name.toLowerCase()}: ${item.total}g`;
-  $('cut-result').classList.add('is-hidden');
-  renderProgress();
-  show('cut');
-  cutter.hint = index === 0 ? 'Drag all the way across to slice' : null;
-  cutter.load(item);
+function showHome(): void {
+  show('counter');
+  hideCounterUi();
+  renderScene();
+  const midDay = state.served.length > 0;
+  $('home-day').textContent = `Day ${state.day}`;
+  $('home-text').textContent = midDay
+    ? `${customersToday(state) - state.served.length} customers are still waiting.`
+    : state.day === 1
+      ? 'Customers want their food cut to the gram. Trust your eye.'
+      : `${customersToday(state)} customers are coming today.`;
+  $('open-btn').textContent = midDay ? 'Keep serving' : 'Open the shop';
+  $('home-shop-btn').hidden = midDay; // upgrades change who comes in, so only between days
+  $('home-card').hidden = false;
+  updateHud();
 }
 
-cutter.onCut = () => {
-  $('bubble-sub').textContent = 'Which piece is mine?';
-};
+function arrive(): void {
+  const visit = currentVisit();
+  show('counter');
+  hideCounterUi();
+  renderScene('neutral', true);
+  $('bubble-name').textContent = visit.customer.name;
+  $('bubble-text').textContent = orderLine(visit.item, state.seed + state.day, visitIndex());
+  $('bubble-sub').textContent = `${visit.item.def.emoji} ${ticketLabel(visit.item)}`;
+  window.setTimeout(() => {
+    $('bubble').hidden = false;
+    $('to-kitchen').hidden = false;
+  }, 450);
+  updateHud();
+}
 
-cutter.onWeighed = (grams) => {
-  const item = order.items[index];
-  const r = scoreWeighed(grams, item.total, item.target, item.def.name, item.def.emoji);
-  results.push(r);
-  if (!order.practice) saveDay(day, results);
-
-  showCustomer(moodFor(r.grade));
-  $('bubble-text').textContent = reactionLine(r.grade, order.seed, index);
-  $('bubble-sub').textContent = `${item.def.emoji} Ordered ${fmt(item.target)}`;
-
-  const grade = $('grade');
-  grade.textContent = `${GRADE_EMOJI[r.grade]} ${GRADE_LABEL[r.grade]}`;
-  grade.style.color = GRADE_COLOR[r.grade];
-  const off = Math.round(r.errorGrams);
-  $('grade-detail').textContent =
-    off === 0
-      ? `Scale ${fmt(r.grams)} · ordered ${fmt(r.target)}`
-      : `Scale ${fmt(r.grams)} · ordered ${fmt(r.target)} (${off}g ${r.grams > r.target ? 'over' : 'under'})`;
-  $('next-btn').textContent = index === order.items.length - 1 ? 'Close the kitchen' : 'Next customer';
-  $('cut-result').classList.remove('is-hidden');
-  renderProgress();
-};
-
-$('next-btn').addEventListener('click', () => {
-  if (results.length <= index) return;
-  index += 1;
-  if (index >= order.items.length) finish();
-  else showCut();
+$('open-btn').addEventListener('click', () => {
+  state.started = true;
+  persist();
+  arrive();
 });
 
-// ---------- end of service ----------
+$('to-kitchen').addEventListener('click', showKitchen);
 
-function finish(): void {
-  if (!order.practice) recordFinishedDay(day, results);
-  showDone();
+// ---------- kitchen ----------
+
+function renderTicket(): void {
+  const visit = currentVisit();
+  $('ticket').innerHTML = `
+    <div class="avatar">${customerAvatar(visit.customer, 'neutral')}</div>
+    <div class="ticket-text">
+      <div class="ticket-what">${visit.item.def.emoji} ${visit.item.isHalf ? `Half a ${visit.item.def.name.toLowerCase()}` : `${visit.item.target}g ${visit.item.def.name.toLowerCase()}`}</div>
+      <div class="ticket-who" id="ticket-who">for ${visit.customer.name}</div>
+    </div>`;
 }
 
-function showDone(): void {
-  $('done-title').textContent = order.practice ? 'Practice done!' : 'Kitchen closed!';
-  $('done-row').textContent = results.map((r) => GRADE_EMOJI[r.grade]).join('');
-  $('done-total').innerHTML = `Off by <strong>${totalOff(results)}g</strong> in total`;
-  $('done-list').innerHTML = results
+function renderBins(): void {
+  const locked = cutter.isCut;
+  $('bins').innerHTML = unlockedIngredients(state)
     .map(
-      (r, i) => `<li>
-        <span class="avatar small">${customerSvg(customers[i], moodFor(r.grade))}</span>
-        <span>${r.emoji} ${r.ingredient}<br><small>ordered ${fmt(r.target)}</small></span>
-        <span class="cut">${fmt(r.grams)}</span>
-        <span>${GRADE_EMOJI[r.grade]}</span>
-      </li>`,
+      (d) => `<button class="bin${onBoard?.def.id === d.id ? ' on-board' : ''}" data-id="${d.id}" ${locked ? 'disabled' : ''}>
+        <img src="${ingredientThumb(d)}" alt="" /><span>${d.name}</span></button>`,
     )
     .join('');
-
-  const stats = loadStats();
-  $('stats').innerHTML = order.practice
-    ? ''
-    : `<div><b>${stats.played}</b><span>Days</span></div>
-       <div><b>${stats.streak}</b><span>Streak</span></div>
-       <div><b>${stats.maxStreak}</b><span>Best streak</span></div>`;
-  $('stats').hidden = order.practice;
-  $('countdown').hidden = order.practice;
-  $('today-btn').hidden = !order.practice;
-  $('practice-btn').textContent = order.practice ? 'More practice' : 'Practice kitchen';
-
-  window.clearInterval(countdownTimer);
-  const tick = () => {
-    $('countdown').innerHTML = `New customers in <b>${formatCountdown(msUntilNextDay())}</b>`;
-    if (dayKey() !== day && !order.practice) loadToday();
-  };
-  if (!order.practice) {
-    tick();
-    countdownTimer = window.setInterval(tick, 1000);
-  }
-  show('done');
 }
 
-// ---------- practice + day handling ----------
-
-function startPractice(): void {
-  setOrder(makeOrder(`practice:${Date.now()}:${Math.random()}`, 0, true), []);
-  showOrder();
+function showKitchen(): void {
+  onBoard = null;
+  weighed = null;
+  $('serve-btn').hidden = true;
+  renderTicket();
+  show('kitchen');
+  cutter.hint = null;
+  cutter.load(null);
+  renderBins();
 }
 
-function loadToday(): void {
-  day = dayKey();
-  setOrder(makeOrder(day, orderNumber(day)), loadDay(day));
-  if (results.length >= order.items.length) showDone();
-  else showOrder();
+$('bins').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.bin');
+  if (!btn || cutter.isCut) return;
+  const def = unlockedIngredients(state).find((d) => d.id === btn.dataset.id);
+  if (!def) return;
+  onBoard = { def, item: pulledItem(state, visitIndex(), def, currentVisit().item) };
+  cutter.hint = state.day === 1 && visitIndex() === 0 ? 'Drag all the way across to slice' : null;
+  cutter.load(onBoard.item);
+  $('ticket-who').textContent = `for ${currentVisit().customer.name} · on board: whole ${def.name.toLowerCase()} ${onBoard.item.total}g`;
+  renderBins();
+});
+
+cutter.onCut = () => renderBins();
+
+cutter.onWeighed = (grams) => {
+  weighed = grams;
+  $('serve-btn').hidden = false;
+};
+
+$('serve-btn').addEventListener('click', () => {
+  if (!onBoard || weighed === null) return;
+  const visit = currentVisit();
+  const index = visitIndex();
+  const r = serve(state, visit, onBoard.def, onBoard.item.total, weighed);
+  persist();
+
+  show('counter');
+  hideCounterUi();
+  // the customer who was just served is at index - the scene shows them reacting
+  $('scene').innerHTML = sceneSvg({
+    customer: customerGroup(visit.customer, moodFor(r.grade, r.wrongItem)),
+    plants: owns(state, 'plants'),
+    tipjar: owns(state, 'tipjar'),
+    neon: owns(state, 'neon'),
+  });
+  $('bubble-name').textContent = visit.customer.name;
+  $('bubble-text').textContent = reactionLine(r.grade, r.wrongItem, visit.item.def.name, state.seed + state.day, index);
+  const off = Math.round(r.errorGrams);
+  const sub = $('bubble-sub');
+  sub.innerHTML = r.wrongItem
+    ? `<b style="color:${GRADE_COLOR.miss}">🟥 Wrong ingredient</b> · they wanted ${visit.item.def.name.toLowerCase()}`
+    : `<b style="color:${GRADE_COLOR[r.grade]}">${GRADE_EMOJI[r.grade]} ${GRADE_LABEL[r.grade]}</b> · scale ${Math.round(r.grams)}g, ordered ${r.target}g${off ? ` (${off}g ${r.grams > r.target ? 'over' : 'under'})` : ''}`;
+  $('bubble').hidden = false;
+
+  const pay = $('pay');
+  pay.innerHTML =
+    r.paid + r.tip > 0
+      ? `${r.paid ? `<span>+${money(r.paid)}</span>` : ''}${r.tip ? `<span class="tip">+${money(r.tip)} tip</span>` : ''}`
+      : `<span class="none">No charge</span>`;
+  pay.hidden = false;
+
+  const next = $('next-customer');
+  next.textContent = dayDone(state) ? 'Close the shop' : 'Next customer';
+  next.hidden = false;
+  updateHud(r.paid + r.tip > 0);
+});
+
+$('next-customer').addEventListener('click', () => {
+  if (dayDone(state)) showSummary();
+  else arrive();
+});
+
+// ---------- closing time ----------
+
+function showSummary(): void {
+  show('counter');
+  hideCounterUi();
+  renderScene();
+  const served = state.served;
+  const tips = served.reduce((s, r) => s + r.tip, 0);
+  const avg = served.length ? Math.round(served.reduce((s, r) => s + r.satisfaction, 0) / served.length) : 0;
+  $('sum-day').textContent = `Day ${state.day} complete`;
+  $('sum-earned').textContent = money(earnedToday(state));
+  $('sum-tips').textContent = money(tips);
+  $('sum-rating').textContent = `${avg}%`;
+  $('sum-list').innerHTML = served
+    .map(
+      (r, i) => `<li><div class="avatar">${customerAvatar(visits[i].customer, moodFor(r.grade, r.wrongItem))}</div>
+        <span>${r.wrongItem ? '❌' : GRADE_EMOJI[r.grade]} ${r.emoji}</span></li>`,
+    )
+    .join('');
+  $('summary-card').hidden = false;
+  updateHud();
 }
 
-$('start-btn').addEventListener('click', showCut);
-$('practice-btn').addEventListener('click', startPractice);
-$('today-btn').addEventListener('click', loadToday);
+$('next-day-btn').addEventListener('click', () => {
+  nextDay(state);
+  visits = todaysVisits(state);
+  persist();
+  showHome();
+});
 
-// ---------- help ----------
+// ---------- upgrades ----------
+
+function renderShop(): void {
+  $('shop-money').textContent = money(state.money);
+  $('shop-list').innerHTML = UPGRADES.map((u) => {
+    const have = owns(state, u.id);
+    const afford = state.money >= u.price;
+    return `<div class="card upgrade${have ? ' owned' : ''}">
+      <div class="icon" aria-hidden="true">${u.icon}</div>
+      <h3>${u.name}</h3>
+      <p>${u.description}</p>
+      <button class="btn ${have ? 'ghost' : 'primary'} small" data-buy="${u.id}" ${have || !afford ? 'disabled' : ''}>
+        ${have ? 'Owned' : afford ? `Buy for ${money(u.price)}` : `${money(u.price)} needed`}
+      </button>
+    </div>`;
+  }).join('');
+}
+
+function openShop(back: () => void): void {
+  shopReturn = back;
+  renderShop();
+  show('shop');
+}
+
+$('home-shop-btn').addEventListener('click', () => openShop(showHome));
+$('sum-shop-btn').addEventListener('click', () => openShop(showSummary));
+$('shop-back').addEventListener('click', () => shopReturn());
+$('shop-list').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-buy]');
+  if (!btn || !buy(state, btn.dataset.buy!)) return;
+  if (state.served.length === 0) visits = todaysVisits(state); // new stock changes today's orders
+  persist();
+  renderShop();
+  updateHud(true);
+});
+
+// ---------- help + reset ----------
 
 const help = $<HTMLDialogElement>('help');
-$('help-btn').addEventListener('click', () => help.showModal());
+$('help-btn').addEventListener('click', () => {
+  $('reset-confirm').hidden = true;
+  help.showModal();
+});
 $('help-close').addEventListener('click', () => {
   help.close();
   markHelpSeen();
 });
+$('reset-btn').addEventListener('click', () => {
+  $('reset-confirm').hidden = false;
+});
+$('reset-yes').addEventListener('click', () => {
+  state = newGame();
+  visits = todaysVisits(state);
+  persist();
+  help.close();
+  showHome();
+});
 
-loadToday();
+// ---------- start ----------
+
+if (dayDone(state)) showSummary();
+else showHome();
 if (!hasSeenHelp()) help.showModal();
