@@ -847,6 +847,12 @@ main {
   top: max(14px, 12%);
   transform: translateX(-50%);
   padding-top: 42px;
+  width: min(560px, calc(100% - 32px));
+}
+#home-text {
+  /* each sentence on its own centred line */
+  white-space: pre-line;
+  text-align: center;
 }
 #home-card .lang-switch {
   position: absolute;

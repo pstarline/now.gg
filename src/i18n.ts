@@ -49,7 +49,7 @@ const EN = {
   'counter.next': 'Next customer',
   'counter.close': 'Close the shop',
 
-  'home.first': 'Customers want their food cut to the gram. Keep them happy: every 7 days the shop gets a star review.',
+  'home.first': 'Customers want their food cut to the gram.\nKeep them happy: every 7 days the shop gets a star review.',
   'home.waiting': '{n} customers are still waiting.',
   'home.today': '{n} customers are coming today. Weekly review in {d} days.',
   'home.todayLast': '{n} customers are coming today. Weekly review tonight.',
@@ -182,7 +182,7 @@ const KO: Record<Key, string> = {
   'counter.next': '다음 손님',
   'counter.close': '가게 마감',
 
-  'home.first': '손님들은 그램 단위로 정확하게 잘라주길 원해요. 7일마다 가게 별점 리뷰가 있으니 손님을 기쁘게 해주세요.',
+  'home.first': '손님들은 그램 단위로 정확하게 잘라주길 원해요.\n7일마다 가게 별점 리뷰가 있으니 손님을 기쁘게 해 주세요.',
   'home.waiting': '손님 {n}명이 아직 기다리고 있어요.',
   'home.today': '오늘 손님 {n}명이 와요. 주간 리뷰까지 {d}일 남았어요.',
   'home.todayLast': '오늘 손님 {n}명이 와요. 오늘 영업이 끝나면 주간 리뷰예요.',
