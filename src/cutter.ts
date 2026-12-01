@@ -45,6 +45,7 @@ export class Cutter {
   private selected = -1;
   private weighStart = 0;
   private reported = false;
+  private landed = false;
   private missAt = -Infinity;
   private missText = '';
   private raf = 0;
@@ -52,6 +53,10 @@ export class Cutter {
 
   /** Fired once the knife stroke has split the food. */
   onCut: () => void = () => {};
+  /** Fired when a knife stroke misses or stops inside the food. */
+  onMiss: () => void = () => {};
+  /** Fired when the chosen piece touches down on the scale. */
+  onLand: () => void = () => {};
   /** Fired when the scale settles, with the exact weight of the piece on it. */
   onWeighed: (grams: number) => void = () => {};
 
@@ -188,6 +193,7 @@ export class Cutter {
     const outcome = cutBySegment(this.local.outline, la, lb);
     if (!outcome.ok) {
       this.missAt = performance.now();
+      this.onMiss();
       this.missText = outcome.reason === 'miss' ? 'Missed! Slice across the food.' : 'Drag all the way through!';
       navigator.vibrate?.([10, 40, 10]);
       this.requestDraw();
@@ -236,6 +242,7 @@ export class Cutter {
   private weigh(i: number): void {
     this.selected = i;
     this.phase = 'weigh';
+    this.landed = false;
     this.weighStart = performance.now();
     navigator.vibrate?.(10);
     this.requestDraw();
@@ -277,6 +284,10 @@ export class Cutter {
       const t = Math.min(1, e / FLY_MS);
       fly = this.flyPath(1 - Math.pow(1 - t, 3));
       const settle = e - FLY_MS;
+      if (settle > 0 && !this.landed) {
+        this.landed = true;
+        this.onLand();
+      }
       if (settle > 0) {
         const grams = this.pieces!.grams[this.selected];
         const s = Math.min(1, settle / SETTLE_MS);

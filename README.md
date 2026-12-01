@@ -25,13 +25,14 @@ npm run build      # type-check + production build into dist/
 | `src/geometry.ts` | Polygon area and cutting along the dragged stroke |
 | `src/cutter.ts` | Cutting board + kitchen scale canvas: cut, choose a piece, weigh |
 | `src/render.ts` | Outlined, shaded drawing of food; pantry thumbnails |
+| `src/sound.ts` | Sound effects synthesized with Web Audio (no audio files) |
 | `src/storage.ts` | Saves the shop on the device |
 | `src/main.ts` | Screen flow: counter → kitchen → serve → closing → upgrades |
 
 ## Roadmap
 
 1. ✅ Game core playable in the browser (landscape shop, progression)
-2. Polish: sounds, more decor, self-hosted fonts for offline play, illustrated art assets
+2. Polish: background music, more decor, self-hosted fonts for offline play, illustrated art assets
 3. Wrap as iOS/Android apps with Capacitor (iOS built in the cloud, no Mac)
 4. Ads (rewarded/interstitial) + privacy policy
 5. TestFlight / Play internal testing → store release

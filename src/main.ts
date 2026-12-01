@@ -23,7 +23,8 @@ import type { IngredientDef } from './ingredients';
 import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
-import { GRADE_EMOJI, GRADE_LABEL } from './scoring';
+import { GRADE_EMOJI, GRADE_LABEL, type Grade } from './scoring';
+import { isMuted, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -109,6 +110,7 @@ function arrive(): void {
   show('counter');
   hideCounterUi();
   renderScene('neutral', true);
+  play('doorbell');
   $('bubble-name').textContent = visit.customer.name;
   $('bubble-text').textContent = orderLine(visit.item, state.seed + state.day, visitIndex());
   $('bubble-sub').textContent = `${visit.item.def.emoji} ${ticketLabel(visit.item)}`;
@@ -168,13 +170,20 @@ $('bins').addEventListener('click', (e) => {
   onBoard = { def, item: pulledItem(state, visitIndex(), def, currentVisit().item) };
   cutter.hint = state.day === 1 && visitIndex() === 0 ? 'Drag all the way across to slice' : null;
   cutter.load(onBoard.item);
+  play('pick');
   $('ticket-who').textContent = `for ${currentVisit().customer.name} · on board: whole ${def.name.toLowerCase()} ${onBoard.item.total}g`;
   renderBins();
 });
 
-cutter.onCut = () => renderBins();
+cutter.onCut = () => {
+  play('slice');
+  renderBins();
+};
+cutter.onMiss = () => play('miss');
+cutter.onLand = () => play('land');
 
 cutter.onWeighed = (grams) => {
+  play('beep');
   weighed = grams;
   $('serve-btn').hidden = false;
 };
@@ -185,6 +194,8 @@ $('serve-btn').addEventListener('click', () => {
   const index = visitIndex();
   const r = serve(state, visit, onBoard.def, onBoard.item.total, weighed);
   persist();
+  if (r.paid + r.tip > 0) play('coin');
+  window.setTimeout(() => play(r.wrongItem ? 'bad' : REACTION_SFX[r.grade]), r.paid + r.tip > 0 ? 380 : 0);
 
   show('counter');
   hideCounterUi();
@@ -218,9 +229,13 @@ $('serve-btn').addEventListener('click', () => {
 });
 
 $('next-customer').addEventListener('click', () => {
-  if (dayDone(state)) showSummary();
-  else arrive();
+  if (dayDone(state)) {
+    play('closing');
+    showSummary();
+  } else arrive();
 });
+
+const REACTION_SFX: Record<Grade, Sfx> = { perfect: 'perfect', great: 'great', ok: 'ok', miss: 'bad' };
 
 // ---------- closing time ----------
 
@@ -282,6 +297,7 @@ $('shop-back').addEventListener('click', () => shopReturn());
 $('shop-list').addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-buy]');
   if (!btn || !buy(state, btn.dataset.buy!)) return;
+  play('buy');
   if (state.served.length === 0) visits = todaysVisits(state); // new stock changes today's orders
   persist();
   renderShop();
@@ -309,6 +325,29 @@ $('reset-yes').addEventListener('click', () => {
   help.close();
   showHome();
 });
+
+// ---------- sound ----------
+
+// browsers only allow audio after a touch, so wake it on the first one
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+// a soft tick for every button that has no sound of its own
+const OWN_SOUND = new Set(['serve-btn', 'next-customer', 'sound-btn']);
+document.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.btn, .icon-btn');
+  if (btn && !btn.disabled && !OWN_SOUND.has(btn.id) && !btn.dataset.buy) play('click');
+});
+
+function renderSoundBtn(): void {
+  const btn = $('sound-btn');
+  btn.textContent = isMuted() ? '🔇' : '🔊';
+  btn.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off');
+}
+$('sound-btn').addEventListener('click', () => {
+  setMuted(!isMuted());
+  renderSoundBtn();
+  play('click');
+});
+renderSoundBtn();
 
 // ---------- start ----------
 
