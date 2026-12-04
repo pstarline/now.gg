@@ -60,6 +60,8 @@ const screens = {
 };
 
 const cutter = new Cutter($<HTMLCanvasElement>('board'));
+// local development only: lets scripted recordings (trailers, tests) aim precise cuts
+if (import.meta.env.DEV) (window as unknown as { __cutter: Cutter }).__cutter = cutter;
 const help = $<HTMLDialogElement>('help');
 
 let state: GameState = loadGame();
