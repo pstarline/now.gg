@@ -48,6 +48,7 @@ import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
 import { GRADE_EMOJI, type Grade } from './scoring';
+import { isMusicOn, setMusicOn, setMusicWanted } from './music';
 import { isMuted, markAudioStale, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
@@ -548,6 +549,7 @@ function showEnding(): void {
   hideCounterUi();
   const crowd = visits.slice(0, 5).map((v) => customerGroup(v.customer, 'unhappy'));
   $('scene').innerHTML = sceneSvg({ ...decor(), protest: crowd });
+  setMusicWanted(false);
   if (!endingShown) play('protest');
   endingShown = true;
   const weeksOpen = over.week - 1;
@@ -565,6 +567,7 @@ function showEnding(): void {
 $('review-go').addEventListener('click', showHome);
 $('new-shop-btn').addEventListener('click', () => {
   endingShown = false;
+  setMusicWanted(true);
   state = newGame();
   visits = todaysVisits(state);
   persist();
@@ -631,6 +634,7 @@ $('reset-yes').addEventListener('click', () => {
   state = newGame();
   visits = todaysVisits(state);
   persist();
+  setMusicWanted(true);
   markHelpSeen();
   help.close();
   showHome();
@@ -650,7 +654,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pageshow', markAudioStale);
 // a soft tick for every button that has no sound of its own
-const OWN_SOUND = new Set(['serve-btn', 'next-customer', 'sound-btn', 'next-day-btn']);
+const OWN_SOUND = new Set(['serve-btn', 'next-customer', 'sound-btn', 'music-btn', 'next-day-btn']);
 document.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.btn, .icon-btn');
   if (btn && !btn.disabled && !OWN_SOUND.has(btn.id) && !btn.dataset.buy) play('click');
@@ -668,6 +672,21 @@ $('sound-btn').addEventListener('click', () => {
 });
 renderSoundBtn();
 
+function renderMusicBtn(): void {
+  const btn = $('music-btn');
+  btn.classList.toggle('off', !isMusicOn());
+  btn.setAttribute('aria-pressed', String(isMusicOn()));
+  btn.setAttribute('aria-label', isMusicOn() ? t('music.off') : t('music.on'));
+}
+$('music-btn').addEventListener('click', () => {
+  setMusicOn(!isMusicOn());
+  renderMusicBtn();
+  play('click');
+});
+renderMusicBtn();
+// the music starts with the first tap (browsers block sound before that); the protest ending stops it
+setMusicWanted(!state.over);
+
 // ---------- language ----------
 
 /** Fill every static label marked with data-i18n (text), data-i18n-aria and data-i18n-title. */
@@ -678,6 +697,7 @@ function applyStatic(): void {
   document.querySelectorAll<HTMLElement>('[data-lang]').forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.lang === getLang())));
   document.documentElement.lang = getLang();
   renderSoundBtn();
+  renderMusicBtn();
 }
 
 document.addEventListener('click', (e) => {

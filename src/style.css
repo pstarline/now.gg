@@ -176,6 +176,21 @@ main {
   transform: none;
 }
 .btn:focus-visible,
+.icon-btn.off {
+  position: relative;
+  opacity: 0.6;
+}
+.icon-btn.off::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+  transform: rotate(-45deg);
+}
 .icon-btn:focus-visible,
 .bin:focus-visible {
   outline: 3px solid #2e9aa6;

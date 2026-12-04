@@ -43,6 +43,8 @@ const EN = {
   'hud.ratingSoFar': 'This week so far: {stars} (need {need} to stay open)',
   'sound.on': 'Turn sound on',
   'sound.off': 'Turn sound off',
+  'music.on': 'Turn music on',
+  'music.off': 'Turn music off',
   'help.aria': 'How to play',
 
   'counter.toKitchen': 'To the kitchen →',
@@ -175,6 +177,8 @@ const KO: Record<Key, string> = {
   'hud.ratingSoFar': '이번 주 현재: {stars} (계속 영업하려면 별 {need}개 필요)',
   'sound.on': '소리 켜기',
   'sound.off': '소리 끄기',
+  'music.on': '음악 켜기',
+  'music.off': '음악 끄기',
   'help.aria': '게임 방법',
 
   'counter.toKitchen': '주방으로 →',

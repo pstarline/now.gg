@@ -84,6 +84,11 @@ function resetAudio(): void {
   unlocked = false;
 }
 
+/** The running audio context and its master bus, for the music player; null until a tap unlocks audio. */
+export function audioOut(): { ac: AudioContext; master: GainNode } | null {
+  return ctx && master && ctx.state === 'running' ? { ac: ctx, master } : null;
+}
+
 let stale = false;
 
 /** Call when the page was hidden, rotated or interrupted: the next tap will rebuild audio. */
