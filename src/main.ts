@@ -48,7 +48,7 @@ import { ticketLabel, type OrderItem } from './order';
 import { ingredientThumb } from './render';
 import { sceneSvg } from './scene';
 import { GRADE_EMOJI, type Grade } from './scoring';
-import { isMusicOn, setMusicOn, setMusicWanted } from './music';
+import { isMusicOn, setMusicOn, setMusicTrack, setMusicWanted } from './music';
 import { isMuted, markAudioStale, play, setMuted, unlockAudio, type Sfx } from './sound';
 import { hasSeenHelp, loadGame, markHelpSeen, saveGame } from './storage';
 
@@ -86,6 +86,8 @@ function show(name: keyof typeof screens): void {
 
 function persist(): void {
   saveGame(state);
+  // the record player brings its own records: a different song
+  setMusicTrack(owns(state, 'records') ? 'records' : 'radio');
 }
 
 // ---------- HUD ----------
@@ -685,6 +687,7 @@ $('music-btn').addEventListener('click', () => {
 });
 renderMusicBtn();
 // the music starts with the first tap (browsers block sound before that); the protest ending stops it
+setMusicTrack(owns(state, 'records') ? 'records' : 'radio');
 setMusicWanted(!state.over);
 
 // ---------- language ----------

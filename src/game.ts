@@ -42,7 +42,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: 'plants', name: 'Potted plants', icon: '🪴', price: 25, description: 'A cosier counter. Customers arrive a little happier.' },
   { id: 'tipjar', name: 'Tip jar', icon: '🫙', price: 45, description: 'Customers tip 25% more.' },
   { id: 'art', name: 'Framed paintings', icon: '🖼️', price: 50, description: 'A classier shop. Every item sells for $1 more.' },
-  { id: 'records', name: 'Record player', icon: '🎶', price: 60, description: 'Music softens mistakes: a bad cut upsets customers half as much.' },
+  { id: 'records', name: 'Record player', icon: '🎶', price: 60, description: 'A new song on vinyl, and music softens mistakes: a bad cut upsets customers half as much.' },
   { id: 'cat', name: 'Shop kitten', icon: '🐱', price: 65, description: 'Customers arrive much happier. Grumpy ones only warm up a little.' },
   { id: 'neon', name: 'Neon OPEN sign', icon: '💡', price: 85, description: 'One more customer every day.' },
 ];
