@@ -13,7 +13,7 @@
   --great: #d9a514;
   --ok: #eb8226;
   --miss: #d6433a;
-  --font: 'Nunito', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --font: 'Nunito', 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
   --font-display: 'Fredoka', 'Jua', ui-rounded, 'SF Pro Rounded', system-ui, 'Apple SD Gothic Neo', sans-serif;
   color-scheme: light;
 }
@@ -38,6 +38,11 @@ body {
   -webkit-user-select: none;
   user-select: none;
   overflow: hidden;
+}
+/* Korean wraps between words, so "괜찮으시면" never splits across two lines */
+html:lang(ko) body {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 #app {
@@ -309,6 +314,15 @@ main {
 .gauge.small .gauge-label {
   font-size: 11px;
 }
+#bubble-gauge {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+#bubble-gauge .gauge-label {
+  flex-basis: 100%;
+  white-space: normal;
+  line-height: 1.3;
+}
 .bubble-text {
   font-family: var(--font-display);
   font-weight: 600;
@@ -394,7 +408,7 @@ main {
   font-size: 13px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--muted);
 }
 .card-title {
   margin: 2px 0 6px;
@@ -407,6 +421,7 @@ main {
   margin: 0 0 14px;
   color: var(--muted);
   font-weight: 700;
+  text-wrap: balance;
 }
 .card-actions {
   display: flex;
@@ -654,7 +669,7 @@ main {
   font-family: var(--font);
   font-weight: 800;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--muted);
   white-space: nowrap;
 }
 .ticket-items li.done em {
@@ -759,38 +774,65 @@ main {
 }
 .shop-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 12px;
 }
+/* one compact action on the right, so the cards stay short and only buyable items stand out */
 .upgrade {
   display: grid;
-  grid-template-columns: 48px 1fr;
-  grid-template-rows: auto 1fr auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
   column-gap: 12px;
-  padding: 12px 14px;
+  padding: 16px;
+  box-shadow: 0 2px 0 var(--ink);
 }
 .upgrade .icon {
   grid-row: 1 / 3;
-  font-size: 34px;
-  line-height: 48px;
+  font-size: 30px;
+  line-height: 44px;
   text-align: center;
 }
 .upgrade h3 {
   margin: 0;
+  align-self: end;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 17px;
 }
 .upgrade p {
-  margin: 2px 0 8px;
+  grid-column: 2;
+  align-self: start;
+  margin: 2px 0 0;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.4;
   color: var(--muted);
 }
 .upgrade .btn {
-  grid-column: 1 / 3;
+  grid-column: 3;
+  grid-row: 1 / 3;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+/* not affordable yet: the price reads as information, not as a faded red button */
+.upgrade .btn.primary:disabled {
+  opacity: 1;
+  background: transparent;
+  color: var(--muted);
+  border: 2px dashed rgba(59, 42, 32, 0.35);
+  box-shadow: none;
 }
 .upgrade.owned {
   background: #e6f2dd;
+}
+.upgrade.owned .btn {
+  opacity: 1;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--perfect);
 }
 
 /* ---------- help ---------- */
