@@ -1,7 +1,6 @@
 // Records the shop reel footage: knife sharpening, kitten, record player (the song changes), neon sign.
-// Captions are NOT burned in: their timings go to promo-out/shop-captions-*.json for the editor (VideoDB).
 // Needs the dev server: npx vite --port 5173
-// Usage: node scripts/record-shop.cjs ko|en [9x16|4x5]   -> promo-out/eyeball-chef-shop-raw-*.mp4
+// Usage: node scripts/record-shop.cjs ko|en [9x16|4x5]   -> promo-out/eyeball-chef-shop-*.mp4
 const { chromium } = require('playwright');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
@@ -181,10 +180,7 @@ const SAVE = {
   }, { save: SAVE, lang: LANG });
 
   const wait = (ms) => page.waitForTimeout(ms);
-  const caps = []; // { text, at } in ms since t0; burned in later by the editor
-  const cap = async (t) => {
-    caps.push({ text: t, at: Date.now() - t0 });
-  };
+  const cap = (t) => page.evaluate((x) => window.__cap(x), t);
 
 
   await page.goto('http://localhost:5173/');
@@ -232,7 +228,7 @@ const SAVE = {
   await wait(3200);
   const target = 0;
 
-  const tEndCaps = Date.now() - t0;
+  await cap('');
   await page.evaluate((t) => window.__end(t), { endTitle: T.endTitle, endSub: T.endSub, endNote: T.endNote });
   await wait(3400);
   const tEnd = Date.now() - t0;
@@ -253,7 +249,7 @@ const SAVE = {
 
   const trim = Math.max(0, tOpen - 250) / 1000;
   const duration = (tEnd - tOpen + 250) / 1000;
-  const out = `${OUT}eyeball-chef-shop-raw-${LANG}${SUFFIX}.mp4`;
+  const out = `${OUT}eyeball-chef-shop-${LANG}${SUFFIX}.mp4`;
   // turn the variable-rate frames into a concat list starting at the trim point
   const startAbs = t0 + trim * 1000;
   const endAbs = startAbs + duration * 1000;
@@ -279,12 +275,5 @@ const SAVE = {
   args.push('-vf', `scale=1080:${VH * 2}:flags=lanczos,fps=30`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args, { stdio: 'ignore' });
   console.log(JSON.stringify({ out, target, audio: !!audio, seconds: duration, frames: frames.length }));
-  const t0Video = trim * 1000;
-  const timed = caps.map((c, i) => ({
-    text: c.text,
-    start: Math.max(0, (c.at - t0Video) / 1000),
-    end: ((caps[i + 1]?.at ?? tEndCaps) - t0Video) / 1000,
-  }));
-  fs.writeFileSync(`${OUT}shop-captions-${LANG}${SUFFIX}.json`, JSON.stringify({ duration, captions: timed }, null, 2));
   fs.rmSync(FR, { recursive: true, force: true });
 })();
