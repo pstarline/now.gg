@@ -1,6 +1,6 @@
-// Records the shop reel footage: knife sharpening, kitten, record player (the song changes), neon sign.
+// Records the Upgrades reel (the Upgrades button, not the deli itself): knife sharpening, kitten, record player (the song changes), neon sign.
 // Needs the dev server: npx vite --port 5173
-// Usage: node scripts/record-shop.cjs ko|en [9x16|4x5]   -> promo-out/eyeball-chef-shop-*.mp4
+// Usage: node scripts/record-shop.cjs ko|en [9x16|4x5]   -> promo-out/eyeball-chef-upgrades-*.mp4
 const { chromium } = require('playwright');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
@@ -14,7 +14,7 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const T = {
   ko: {
-    shop: '돈 좀 모였으면 상점부터',
+    shop: '돈 모이면 업그레이드 버튼부터',
     sharpen: '칼 갈기. 퍼펙트 판정이 살짝 넓어짐',
     again: '다섯 번까지 갈 수 있음',
     cat: '고양이가 오면 손님이 순해지고',
@@ -26,7 +26,7 @@ const T = {
     endNote: '무료 · 브라우저에서 바로',
   },
   en: {
-    shop: 'saved up some cash? hit the shop',
+    shop: 'got some cash? tap Upgrades',
     sharpen: 'knife sharpening: perfect gets a bit easier',
     again: 'you can sharpen it five times',
     cat: 'a kitten makes customers nicer',
@@ -195,7 +195,13 @@ const SAVE = {
 
   const tOpen = Date.now() - t0;
   await cap(T.shop);
-  await wait(1300);
+  await page.evaluate(() => {
+    const st = document.createElement('style');
+    st.textContent = '@keyframes ring{0%,100%{box-shadow:0 0 0 0 rgba(224,90,58,.0),0 3px 0 #3B2A20}50%{box-shadow:0 0 0 8px rgba(224,90,58,.55),0 3px 0 #3B2A20}} #home-shop-btn.ring{animation:ring .65s ease-in-out 2}';
+    document.head.appendChild(st);
+    document.getElementById('home-shop-btn').classList.add('ring');
+  });
+  await wait(1500);
   await tap('#home-shop-btn');
   await wait(1500);
   await cap(T.sharpen);
@@ -249,7 +255,7 @@ const SAVE = {
 
   const trim = Math.max(0, tOpen - 250) / 1000;
   const duration = (tEnd - tOpen + 250) / 1000;
-  const out = `${OUT}eyeball-chef-shop-${LANG}${SUFFIX}.mp4`;
+  const out = `${OUT}eyeball-chef-upgrades-${LANG}${SUFFIX}.mp4`;
   // turn the variable-rate frames into a concat list starting at the trim point
   const startAbs = t0 + trim * 1000;
   const endAbs = startAbs + duration * 1000;
