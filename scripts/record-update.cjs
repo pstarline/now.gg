@@ -1,5 +1,4 @@
-// Records the update reel: thirds, trimming, perfect slow-motion, quick-service bonus, records and
-// knife sharpening. Same capture as record-short.cjs. Needs the dev server: npx vite --port 5173
+// Records the update reel: thirds, trimming, perfect slow-motion, quick-service bonus and records. Same capture as record-short.cjs. Needs the dev server: npx vite --port 5173
 // Usage: node scripts/record-update.cjs ko|en [9x16|4x5]   -> promo-out/eyeball-chef-update-*.mp4
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -21,7 +20,6 @@ const T = {
     perfect: '110g. 딱 맞음',
     speed: '빨리 줬더니 2달러 더 줌',
     records: '정확도 기록도 쌓이고',
-    sharpen: '칼도 갈 수 있다',
     endTitle: 'Eyeball Chef',
     endSub: '이번 업데이트, 해보세요',
     endNote: '무료 · 브라우저에서 바로',
@@ -34,7 +32,6 @@ const T = {
     perfect: '110g. Nailed it',
     speed: 'served fast, got $2 extra',
     records: 'it tracks your accuracy now',
-    sharpen: 'and you can sharpen your knife',
     endTitle: 'Eyeball Chef',
     endSub: 'New update is live',
     endNote: 'Free · plays in your browser',
@@ -270,17 +267,19 @@ const SAVE = {
   await wait(400);
   await cap(T.speed);
   await wait(2600);
-  await page.evaluate(() => document.getElementById('home-records-btn').click());
+  // open the records, then re-show them as a plain (non-modal) dialog so the caption stays on top
+  await page.evaluate(() => {
+    document.getElementById('home-records-btn').click();
+    const d = document.getElementById('records');
+    d.close();
+    Object.assign(d.style, { position: 'fixed', inset: '0', zIndex: '50' });
+    d.show();
+  });
   await cap(T.records);
   await wait(2600);
-  await page.evaluate(() => {
-    document.getElementById('records').close();
-    document.getElementById('home-shop-btn').click();
-  });
-  await cap(T.sharpen);
-  await wait(2400);
   const target = item.target;
 
+  await page.evaluate(() => document.getElementById('records').close());
   await cap('');
   await page.evaluate((t) => window.__end(t), { endTitle: T.endTitle, endSub: T.endSub, endNote: T.endNote });
   await wait(3400);
