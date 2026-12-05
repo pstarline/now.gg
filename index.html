@@ -69,10 +69,12 @@
           <div id="home-card" class="card overlay" hidden>
             <div class="card-eyebrow" id="home-day">Day 1</div>
             <h1 class="card-title">Eyeball Chef</h1>
+            <div class="home-rank" id="home-rank"></div>
             <p class="card-text" id="home-text">Customers want their food cut to the gram. Trust your eye.</p>
             <div class="card-actions">
               <button id="open-btn" class="btn primary">Open the shop</button>
               <button id="home-shop-btn" class="btn ghost" data-i18n="home.upgrades">Upgrades</button>
+              <button id="home-records-btn" class="btn ghost" data-i18n="home.records">Records</button>
             </div>
             <div class="lang-switch" role="group" aria-label="Language">
               <button class="lang-btn" data-lang="en">English</button>
@@ -87,6 +89,7 @@
               <div><b id="sum-earned">$0</b><span data-i18n="sum.earned">Earned</span></div>
               <div><b id="sum-tips">$0</b><span data-i18n="sum.tips">Tips</span></div>
               <div><b id="sum-rating">–</b><span data-i18n="sum.mood">Satisfaction</span></div>
+              <div><b id="sum-acc">–</b><span data-i18n="sum.acc">Accuracy</span></div>
             </div>
             <ul id="sum-list" class="sum-list"></ul>
             <div class="card-actions">
@@ -160,6 +163,7 @@
           <p data-i18n="help.p5"></p>
           <p data-i18n="help.p6"></p>
           <p data-i18n="help.p7"></p>
+          <p data-i18n="help.p8"></p>
           <p class="legend" data-i18n="help.legend"></p>
           <div class="help-actions">
             <button id="help-close" class="btn primary" data-i18n="help.close">Let's cook</button>
@@ -173,6 +177,16 @@
             <button id="reset-cancel" class="btn ghost" data-i18n="reset.cancel">Keep my shop</button>
             <button id="reset-yes" class="btn danger" data-i18n="reset.yes">Erase and start over</button>
           </div>
+        </div>
+      </dialog>
+
+      <dialog id="records" class="help records">
+        <div class="help-top">
+          <h2 tabindex="-1" autofocus data-i18n="records.title">Records</h2>
+        </div>
+        <div id="records-body"></div>
+        <div class="help-actions">
+          <button id="records-close" class="btn primary" data-i18n="records.close">Close</button>
         </div>
       </dialog>
     </div>

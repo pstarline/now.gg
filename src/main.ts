@@ -15,7 +15,15 @@ import {
 } from './customer';
 import { Cutter, GRADE_COLOR } from './cutter';
 import {
+  accuracyOf,
+  averageAccuracy,
   buy,
+  rankFor,
+  RANKS,
+  sharpen,
+  sharpenPrice,
+  SHARPEN_PRICES,
+  takings,
   customersToday,
   dayDone,
   earnedToday,
@@ -64,6 +72,7 @@ const cutter = new Cutter($<HTMLCanvasElement>('board'));
 // local development only: lets scripted recordings (trailers, tests) aim precise cuts
 if (import.meta.env.DEV) (window as unknown as { __cutter: Cutter }).__cutter = cutter;
 const help = $<HTMLDialogElement>('help');
+const records = $<HTMLDialogElement>('records');
 
 let state: GameState = loadGame();
 let visits: Visit[] = todaysVisits(state);
@@ -79,6 +88,7 @@ const money = (n: number) => `$${n}`;
 const visitIndex = () => state.served.length;
 const currentVisit = () => visits[visitIndex()];
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
+const pct = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
 
 function show(name: keyof typeof screens): void {
   for (const [key, el] of Object.entries(screens)) el.classList.toggle('is-active', key === name);
@@ -177,6 +187,8 @@ function showHome(): void {
       ? t('home.first')
       : t(left === 1 ? 'home.todayLast' : 'home.today', { n: customersToday(state), d: left });
   $('open-btn').textContent = midDay ? t('home.keep') : t('home.open');
+  const { rank } = rankFor(state.stats.earned);
+  $('home-rank').innerHTML = `🏅 <b>${t(`rank.${rank}` as Key)}</b>`;
   refresh = showHome;
   $('home-shop-btn').hidden = midDay; // upgrades change who comes in, so only between days
   $('home-card').hidden = false;
@@ -271,8 +283,12 @@ const ingName = (id: string, english: string) => {
   return getLang() === 'en' ? n.toLowerCase() : n;
 };
 
-const itemName = (it: OrderItem) =>
-  it.isHalf ? t('ticket.half', { name: ingName(it.def.id, it.def.name) }) : t('ticket.piece', { t: it.target, name: ingName(it.def.id, it.def.name) });
+const FRACTION_KEY: Record<number, Key> = { 2: 'ticket.half', 3: 'ticket.third', 4: 'ticket.quarter' };
+const itemName = (it: OrderItem) => {
+  const name = ingName(it.def.id, it.def.name);
+  const frac = it.fraction || (it.isHalf ? 2 : 0);
+  return frac ? t(FRACTION_KEY[frac], { name }) : t('ticket.piece', { t: it.target, name });
+};
 
 function renderTicket(): void {
   const visit = currentVisit();
@@ -363,7 +379,17 @@ cutter.onCut = () => {
   play('slice');
   renderBins();
 };
+cutter.onTrim = () => play('slice');
 cutter.onMiss = () => play('miss');
+// before the piece lands: how this customer will judge it (a perfect cut gets slow-motion and sparkles)
+cutter.judge = (grams) => {
+  if (!onBoard) return null;
+  const visit = currentVisit();
+  const it = scoreItem(state, visit.items[onBoard.itemIndex], onBoard.def, onBoard.item.total, grams, visit.happiness, visit.critic);
+  const accuracy = accuracyOf(it);
+  return { grade: it.grade, accuracy, label: `${GRADE_EMOJI[it.grade]} ${t('cut.verdict', { grade: t(`grade.${it.grade}` as Key), acc: pct(accuracy) })}` };
+};
+cutter.onPerfect = () => play('combo');
 cutter.onLand = () => play('land');
 
 cutter.onWeighed = (grams) => {
@@ -390,11 +416,11 @@ $('serve-btn').addEventListener('click', () => {
   stopPatience();
   const visit = currentVisit();
   const index = visitIndex();
-  const r = serve(state, prepared as ServedItem[], visit);
+  const r = serve(state, prepared as ServedItem[], visit, patience.total ? patience.left / patience.total : 0);
   persist();
   const grade = overallGrade(r.items);
   const wrong = r.items.find((it) => it.wrongItem);
-  const earned = r.paid + r.tip + r.bonus > 0;
+  const earned = takings(r) > 0;
   if (earned) play('coin');
   if (r.bonus > 0) window.setTimeout(() => play('combo'), 200);
   window.setTimeout(() => play(wrong ? 'bad' : REACTION_SFX[grade]), earned ? 380 : 0);
@@ -438,6 +464,7 @@ function showReaction(visit: Visit, r: Served, line: () => string, sub: () => st
     if (r.paid) parts.push(`<span>+${money(r.paid)}</span>`);
     if (r.tip) parts.push(`<span class="tip">${t('pay.tip', { m: money(r.tip) })}</span>`);
     if (r.bonus) parts.push(`<span class="combo">${t('pay.combo', { n: r.combo, m: money(r.bonus) })}</span>`);
+    if (r.speed) parts.push(`<span class="speed">${t('pay.speed', { m: money(r.speed) })}</span>`);
     $('pay').innerHTML = parts.length ? parts.join('') : `<span class="none">${t('pay.none')}</span>`;
     $('next-customer').textContent = dayDone(state) ? t('counter.close') : t('counter.next');
   };
@@ -450,18 +477,18 @@ function showReaction(visit: Visit, r: Served, line: () => string, sub: () => st
     moveGauge(gauge, r.satisfaction);
     fillTexts();
   };
-  updateHud(r.paid + r.tip + r.bonus > 0);
+  updateHud(takings(r) > 0);
 }
 
 function singleResult(it: ServedItem): string {
   if (it.wrongItem) return `<b style="color:${GRADE_COLOR.miss}">${t('result.wrong')}</b> · ${t('result.wanted', { name: ingName(it.wanted, it.ingredient) })}`;
   const off = Math.round(it.errorGrams);
   const diff = off ? ` ${t(it.grams > it.target ? 'result.over' : 'result.under', { n: off })}` : '';
-  return `<b style="color:${GRADE_COLOR[it.grade]}">${GRADE_EMOJI[it.grade]} ${t(`grade.${it.grade}` as Key)}</b> · ${t('result.scale', { g: Math.round(it.grams), t: it.target })}${diff}`;
+  return `<b style="color:${GRADE_COLOR[it.grade]}">${GRADE_EMOJI[it.grade]} ${t(`grade.${it.grade}` as Key)}</b> · ${t('result.scale', { g: Math.round(it.grams), t: it.target })}${diff} · <span class="acc">${t('result.acc', { acc: pct(accuracyOf(it)) })}</span>`;
 }
 
 function itemResult(it: ServedItem): string {
-  const detail = it.wrongItem ? t('result.wrongItem') : `${Math.round(it.grams)}g / ${it.target}g`;
+  const detail = it.wrongItem ? t('result.wrongItem') : `${Math.round(it.grams)}g / ${it.target}g <span class="acc">${pct(accuracyOf(it))}%</span>`;
   return `<span class="result-row">${it.wrongItem ? '❌' : GRADE_EMOJI[it.grade]} ${it.emoji} ${detail}</span>`;
 }
 
@@ -479,7 +506,9 @@ function showSummary(): void {
   hideCounterUi();
   renderScene();
   const served = state.served;
-  const tips = served.reduce((s, r) => s + r.tip + r.bonus, 0);
+  const tips = served.reduce((s, r) => s + r.tip + r.bonus + (r.speed ?? 0), 0);
+  const cuts = served.flatMap((r) => r.items).filter((it) => !it.wrongItem);
+  $('sum-acc').textContent = cuts.length ? `${pct(Math.round((cuts.reduce((a, it) => a + accuracyOf(it), 0) / cuts.length) * 10) / 10)}%` : '–';
   const avg = served.length ? Math.round(served.reduce((s, r) => s + r.satisfaction, 0) / served.length) : 0;
   $('sum-day').textContent = t('sum.day', { w: weekOf(state.day), d: state.day });
   $('sum-earned').textContent = money(earnedToday(state));
@@ -570,7 +599,10 @@ $('review-go').addEventListener('click', showHome);
 $('new-shop-btn').addEventListener('click', () => {
   endingShown = false;
   setMusicWanted(true);
+  // a new shop starts from scratch, but the chef's lifetime records carry over
+  const keep = state.stats;
   state = newGame();
+  state.stats = { ...keep, streak: 0, dayCuts: 0, dayAcc: 0 };
   visits = todaysVisits(state);
   persist();
   showHome();
@@ -578,9 +610,24 @@ $('new-shop-btn').addEventListener('click', () => {
 
 // ---------- upgrades ----------
 
+function sharpenCard(): string {
+  const price = sharpenPrice(state);
+  const max = SHARPEN_PRICES.length;
+  const afford = price !== null && state.money >= price;
+  const dots = SHARPEN_PRICES.map((_, i) => `<i class="${i < state.sharpen ? 'on' : ''}"></i>`).join('');
+  return `<div class="card upgrade sharpen${price === null ? ' owned' : ''}">
+      <div class="icon" aria-hidden="true">🔪</div>
+      <h3>${t('sharpen.name')}<span class="level" aria-hidden="true">${dots}</span></h3>
+      <p>${t('sharpen.desc', { l: state.sharpen, max })}</p>
+      <button class="btn ${price === null ? 'ghost' : 'primary'} small" data-sharpen="1" ${!afford ? 'disabled' : ''}>
+        ${price === null ? t('sharpen.max') : afford ? t('shop.buy', { m: money(price) }) : t('shop.need', { m: money(price) })}
+      </button>
+    </div>`;
+}
+
 function renderShop(): void {
   $('shop-money').textContent = money(state.money);
-  $('shop-list').innerHTML = UPGRADES.map((u) => {
+  $('shop-list').innerHTML = sharpenCard() + UPGRADES.map((u) => {
     const have = owns(state, u.id);
     const afford = state.money >= u.price;
     const text = upgradeText(u.id, u.name, u.description);
@@ -606,6 +653,15 @@ $('home-shop-btn').addEventListener('click', () => openShop(showHome));
 $('sum-shop-btn').addEventListener('click', () => openShop(showSummary));
 $('shop-back').addEventListener('click', () => shopReturn());
 $('shop-list').addEventListener('click', (e) => {
+  const sharp = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sharpen]');
+  if (sharp) {
+    if (!sharpen(state)) return;
+    play('buy');
+    persist();
+    renderShop();
+    updateHud(true);
+    return;
+  }
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-buy]');
   if (!btn || !buy(state, btn.dataset.buy!)) return;
   play('buy');
@@ -614,6 +670,46 @@ $('shop-list').addEventListener('click', (e) => {
   renderShop();
   updateHud(true);
 });
+
+// ---------- records ----------
+
+function renderRecords(): void {
+  const st = state.stats;
+  const { rank, next } = rankFor(st.earned);
+  const from = RANKS[rank];
+  const share = next === null ? 1 : (st.earned - from) / (next - from);
+  const avg = averageAccuracy(st);
+  const row = (label: Key, value: string) => `<div><span>${t(label)}</span><b>${value}</b></div>`;
+  const days = st.days.slice(-14);
+  const top = Math.max(1, ...days.map((d) => d.earned));
+  const body = st.customers
+    ? `<div class="rec-grid">
+        ${row('records.acc', avg === null ? '–' : `${pct(avg)}%`)}
+        ${row('records.best', st.cuts ? `${pct(st.bestAcc)}%` : '–')}
+        ${row('records.perfects', `${st.perfects}`)}
+        ${row('records.streak', `${st.bestStreak}`)}
+        ${row('records.customers', `${st.customers}`)}
+        ${row('records.walkouts', `${st.walkouts}`)}
+        ${row('records.earned', money(st.earned))}
+        ${row('records.bestDay', money(Math.max(st.bestDay, earnedToday(state))))}
+      </div>
+      ${days.length ? `<div class="rec-label">${t('records.days', { n: days.length })}</div>
+      <div class="rec-days">${days.map((d) => `<i style="height:${Math.round((d.earned / top) * 100)}%" title="${money(d.earned)} · ${pct(d.acc)}%"></i>`).join('')}</div>` : ''}
+      ${state.weekStars.length ? `<div class="rec-label">${t('records.weeks')}</div>
+      <div class="rec-weeks">${state.weekStars.map((n, i) => `<div>${i + 1} <span>${stars(n)}</span></div>`).join('')}</div>` : ''}`
+    : `<p>${t('records.none')}</p>`;
+  $('records-body').innerHTML = `
+    <div class="rec-rank"><b>🏅 ${t(`rank.${rank}` as Key)}</b>
+      <span>${next === null ? t('records.top') : t('records.next', { m: money(next - st.earned), rank: t(`rank.${rank + 1}` as Key) })}</span></div>
+    <div class="rec-bar"><i style="width:${Math.round(share * 100)}%"></i></div>
+    ${body}`;
+}
+
+$('home-records-btn').addEventListener('click', () => {
+  renderRecords();
+  records.showModal();
+});
+$('records-close').addEventListener('click', () => records.close());
 
 // ---------- help + reset ----------
 
@@ -659,7 +755,7 @@ window.addEventListener('pageshow', markAudioStale);
 const OWN_SOUND = new Set(['serve-btn', 'next-customer', 'sound-btn', 'music-btn', 'next-day-btn']);
 document.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.btn, .icon-btn');
-  if (btn && !btn.disabled && !OWN_SOUND.has(btn.id) && !btn.dataset.buy) play('click');
+  if (btn && !btn.disabled && !OWN_SOUND.has(btn.id) && !btn.dataset.buy && !btn.dataset.sharpen) play('click');
 });
 
 function renderSoundBtn(): void {
@@ -711,6 +807,7 @@ document.addEventListener('click', (e) => {
   setLang(next);
   applyStatic();
   refresh();
+  if (records.open) renderRecords();
   updateHud();
 });
 

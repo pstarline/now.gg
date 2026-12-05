@@ -4,6 +4,7 @@ import {
   newGame,
   nextDay,
   reviewWeek,
+  sharpen,
   scoreItem,
   serve,
   todaysVisits,
@@ -53,6 +54,7 @@ for (const pl of PLAYERS) {
         serve(s, items, v);
       }
       for (const u of [...UPGRADES].sort((a, b) => a.price - b.price)) buy(s, u.id);
+      if (s.owned.length === UPGRADES.length) while (sharpen(s)); // late game: sharpen the knife
       if (s.owned.length === UPGRADES.length && !allBought[run]) allBought[run] = s.day;
       if (s.day === 15) money15 += s.money;
       if (isWeekEnd(s.day)) {

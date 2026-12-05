@@ -431,7 +431,7 @@ main {
 }
 .sum-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
   gap: 8px;
   margin: 6px 0 10px;
 }
@@ -1039,4 +1039,123 @@ main {
   *::before {
     animation: none !important;
   }
+}
+
+/* ---------- precision, speed, rank and records ---------- */
+.home-rank {
+  margin: -2px 0 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.home-rank b {
+  color: var(--ink);
+}
+.pay span.speed {
+  background: #e4f1ff;
+  border-color: #3a7bd5;
+  color: #1f4f96;
+}
+.acc {
+  color: var(--muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.upgrade.sharpen .level {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.upgrade.sharpen .level i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+.upgrade.sharpen .level i.on {
+  background: var(--perfect);
+}
+.records {
+  width: min(460px, calc(100vw - 32px));
+  overflow-y: auto;
+}
+.rec-rank {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 4px;
+}
+.rec-rank b {
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+.rec-rank span,
+.rec-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.rec-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(59, 42, 32, 0.12);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.rec-bar i {
+  display: block;
+  height: 100%;
+  background: var(--perfect);
+}
+.rec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 14px;
+}
+.rec-grid div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(59, 42, 32, 0.12);
+  padding: 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.rec-grid b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .rec-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+.rec-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 64px;
+  margin: 4px 0 14px;
+}
+.rec-days i {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: #e2a63a;
+}
+.rec-weeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 4px 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.rec-weeks span {
+  color: #e2a63a;
+  letter-spacing: 1px;
 }

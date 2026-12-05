@@ -16,9 +16,13 @@ export const GRADE_COLOR: Record<Grade, string> = {
 };
 
 const MIN_DRAG_PX = 24;
+const TAP_SLOP_PX = 48; // in the choose phase a stroke shorter than this that cuts nothing still counts as a tap
 const SPLIT_MS = 380;
 const FLY_MS = 520;
 const SETTLE_MS = 1000;
+const SLOWMO = 1.8; // a perfect cut settles this much slower, for the drama
+const SPARKLE_MS = 900;
+const MAX_PIECES = 6; // trimming stops here, so the board stays readable
 const BOARD_SHARE = 0.62; // portrait: top part is the board; landscape: left part
 
 type Phase = 'cut' | 'choose' | 'weigh' | 'done';
@@ -26,9 +30,19 @@ type Phase = 'cut' | 'choose' | 'weigh' | 'done';
 interface Pieces {
   shapes: Pt[][]; // local (rotated, unscaled) coordinates
   grams: number[];
-  push: Pt[]; // unit direction each piece slides apart
-  cutAt: number;
+  base: Pt[]; // where each piece already sits (screen px), from earlier cuts
+  push: Pt[]; // unit direction each piece slides apart after its latest cut
+  cutAt: number[];
 }
+
+/** What the game thinks of a piece before it lands, so the scale can celebrate a perfect cut. */
+export interface Verdict {
+  grade: Grade;
+  accuracy: number;
+  label: string;
+}
+
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 
 export class Cutter {
   private readonly ctx: CanvasRenderingContext2D;
@@ -51,9 +65,18 @@ export class Cutter {
   private raf = 0;
   hint: string | null = null;
   private topInset = 0; // room kept free at the top for the order ticket
+  private press: { p: Pt; hit: number } | null = null; // a tap (weigh) or the start of a trim
+  private verdict: Verdict | null = null;
+  private sparkleAt = -Infinity;
 
   /** Fired once the knife stroke has split the food. */
   onCut: () => void = () => {};
+  /** Fired when a piece already cut is trimmed again. */
+  onTrim: () => void = () => {};
+  /** Asked when a piece is picked: how the customer will judge that many grams. */
+  judge: (grams: number) => Verdict | null = () => null;
+  /** Fired when a perfect cut finishes settling (after the slow-motion). */
+  onPerfect: () => void = () => {};
   /** Fired when a knife stroke misses or stops inside the food. */
   onMiss: () => void = () => {};
   /** Fired when the chosen piece touches down on the scale. */
@@ -70,6 +93,7 @@ export class Cutter {
     canvas.addEventListener('pointerup', this.up);
     canvas.addEventListener('pointercancel', () => {
       this.drag = null;
+      this.press = null;
       this.requestDraw();
     });
     new ResizeObserver(() => this.layout()).observe(canvas);
@@ -85,6 +109,9 @@ export class Cutter {
     this.selected = -1;
     this.reported = false;
     this.drag = null;
+    this.press = null;
+    this.verdict = null;
+    this.sparkleAt = -Infinity;
     this.missAt = -Infinity;
     this.layout();
   }
@@ -170,16 +197,19 @@ export class Cutter {
 
   private pieceOffset(i: number): Pt {
     const p = this.pieces!;
-    const t = Math.min(1, (performance.now() - p.cutAt) / SPLIT_MS);
-    return mul(p.push[i], 14 * (1 - Math.pow(1 - t, 3)));
+    const t = Math.min(1, (performance.now() - p.cutAt[i]) / SPLIT_MS);
+    return add(p.base[i], mul(p.push[i], (p.base[i].x || p.base[i].y ? 10 : 14) * easeOut(t)));
   }
 
   private down = (e: PointerEvent) => {
     if (!this.local) return;
     const p = this.pointer(e);
     if (this.phase === 'choose' && this.pieces) {
-      const hit = this.pieceAt(p);
-      if (hit >= 0) this.weigh(hit);
+      // a tap weighs the piece; a drag across one trims it (decided when the finger lifts)
+      this.canvas.setPointerCapture(e.pointerId);
+      this.press = { p, hit: this.pieceAt(p) };
+      this.drag = { a: p, b: p };
+      this.requestDraw();
       return;
     }
     if (this.phase !== 'cut') return;
@@ -199,6 +229,17 @@ export class Cutter {
     this.drag.b = this.pointer(e);
     const { a, b } = this.drag;
     this.drag = null;
+    const press = this.press;
+    this.press = null;
+    if (this.phase === 'choose' && press) {
+      const moved = len(sub(b, a));
+      // a short stroke that cuts nothing was a sloppy tap: weigh the piece it started on
+      if (moved < MIN_DRAG_PX || (!this.trim(a, b, moved < TAP_SLOP_PX && press.hit >= 0) && moved < TAP_SLOP_PX && press.hit >= 0)) {
+        if (press.hit >= 0) this.weigh(press.hit);
+        else this.requestDraw();
+      }
+      return;
+    }
     if (len(sub(b, a)) < MIN_DRAG_PX) {
       this.requestDraw();
       return;
@@ -217,17 +258,57 @@ export class Cutter {
     const totalArea = area(this.local.outline);
     const dir = norm(sub(lb, la));
     const normal = { x: -dir.y, y: dir.x };
+    const now = performance.now();
     this.pieces = {
       shapes: outcome.pieces,
       grams: outcome.areas.map((x) => (x / totalArea) * this.item!.total),
+      base: outcome.pieces.map(() => ({ x: 0, y: 0 })),
       push: outcome.pieces.map((pc) => mul(normal, dot(sub(centroid(pc), la), normal) >= 0 ? 1 : -1)),
-      cutAt: performance.now(),
+      cutAt: outcome.pieces.map(() => now),
     };
     this.phase = 'choose';
     navigator.vibrate?.(18);
     this.onCut();
     this.requestDraw();
   };
+
+  /** A knife stroke in the choose phase: every piece it goes all the way through splits again. */
+  private trim(a: Pt, b: Pt, quiet = false): boolean {
+    const p = this.pieces!;
+    const totalArea = area(this.local!.outline);
+    const now = performance.now();
+    let cut = false;
+    let partial = false;
+    for (let i = p.shapes.length - 1; i >= 0; i--) {
+      if (p.shapes.length >= MAX_PIECES) break;
+      const off = this.pieceOffset(i);
+      const la = this.toLocal(sub(a, off));
+      const lb = this.toLocal(sub(b, off));
+      const outcome = cutBySegment(p.shapes[i], la, lb);
+      if (!outcome.ok) {
+        if (outcome.reason !== 'miss') partial = true;
+        continue;
+      }
+      const dir = norm(sub(lb, la));
+      const normal = { x: -dir.y, y: dir.x };
+      p.shapes.splice(i, 1, ...outcome.pieces);
+      p.grams.splice(i, 1, ...outcome.areas.map((x) => (x / totalArea) * this.item!.total));
+      p.base.splice(i, 1, ...outcome.pieces.map(() => off));
+      p.push.splice(i, 1, ...outcome.pieces.map((pc) => mul(normal, dot(sub(centroid(pc), la), normal) >= 0 ? 1 : -1)));
+      p.cutAt.splice(i, 1, ...outcome.pieces.map(() => now));
+      cut = true;
+    }
+    if (cut) {
+      navigator.vibrate?.(14);
+      this.onTrim();
+    } else if (!quiet && (partial || p.shapes.length < MAX_PIECES)) {
+      this.missAt = now;
+      this.missText = partial ? t('cut.partial') : t('cut.miss');
+      this.onMiss();
+    }
+    this.requestDraw();
+    return cut;
+  }
 
   /** The piece under the finger, or the nearest one within a fingertip's reach (thin slices are hard to hit). */
   private pieceAt(p: Pt): number {
@@ -255,6 +336,7 @@ export class Cutter {
   }
 
   private weigh(i: number): void {
+    this.verdict = this.judge(this.pieces!.grams[i]);
     this.selected = i;
     this.phase = 'weigh';
     this.landed = false;
@@ -298,7 +380,8 @@ export class Cutter {
       const e = now - this.weighStart;
       const t = Math.min(1, e / FLY_MS);
       fly = this.flyPath(1 - Math.pow(1 - t, 3));
-      const settle = e - FLY_MS;
+      const slow = this.verdict?.grade === 'perfect' ? SLOWMO : 1;
+      const settle = (e - FLY_MS) / slow; // scale time: a perfect cut wobbles in slow motion
       if (settle > 0 && !this.landed) {
         this.landed = true;
         this.onLand();
@@ -313,11 +396,15 @@ export class Cutter {
         if (s >= 1 && !this.reported) {
           this.reported = true;
           this.phase = 'done';
-          navigator.vibrate?.(12);
+          if (this.verdict?.grade === 'perfect') {
+            this.sparkleAt = now;
+            navigator.vibrate?.([20, 40, 60]);
+            this.onPerfect();
+          } else navigator.vibrate?.(12);
           this.onWeighed(grams);
         }
       }
-      animating = e < FLY_MS + SETTLE_MS + 50;
+      animating = e < FLY_MS + SETTLE_MS * slow + 50;
     }
 
     if (!this.pieces) {
@@ -328,7 +415,8 @@ export class Cutter {
         if (i === this.selected) return;
         this.drawPiece(pc, this.pieceOffset(i), this.phase === 'choose' ? 1 : 0.45);
       });
-      if (now - this.pieces.cutAt < SPLIT_MS) animating = true;
+      if (now - Math.max(...this.pieces.cutAt) < SPLIT_MS) animating = true;
+      if (this.drag && this.phase === 'choose' && len(sub(this.drag.b, this.drag.a)) >= MIN_DRAG_PX) this.drawKnife(this.drag.a, this.drag.b);
     }
 
     this.drawScale(reading, dip);
@@ -351,8 +439,15 @@ export class Cutter {
       ctx.restore();
     }
 
+    const sparkleAge = now - this.sparkleAt;
+    if (sparkleAge < SPARKLE_MS) {
+      this.drawSparkles(sparkleAge / SPARKLE_MS);
+      animating = true;
+    }
+
     if (this.phase === 'cut' && !this.drag && this.hint) this.drawHint(this.hint);
     if (this.phase === 'choose') this.drawHint(t('cut.choose'));
+    if (this.phase === 'done' && this.verdict) this.drawBanner(this.verdict.label, GRADE_COLOR[this.verdict.grade], 1);
 
     const missAge = now - this.missAt;
     if (missAge < 1400) {
@@ -360,6 +455,35 @@ export class Cutter {
       animating = true;
     }
     if (animating) this.requestDraw();
+  }
+
+  /** A burst of stars from the scale plate, with a gold ring on the display. */
+  private drawSparkles(t: number): void {
+    const { ctx } = this;
+    const g = this.scaleGeom();
+    const cx = g.cx;
+    const cy = g.plateY - 10;
+    const fade = 1 - t;
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + (i % 2) * 0.2;
+      const dist = (i % 2 ? 46 : 70) * easeOut(t) + 10;
+      const x = cx + Math.cos(ang) * dist * 1.3;
+      const y = cy + Math.sin(ang) * dist * 0.8 - 20 * t;
+      const r = (i % 3 === 0 ? 7 : 5) * (0.6 + 0.6 * fade);
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = i % 3 === 0 ? '#FFFFFF' : '#FFD54A';
+      star(ctx, x, y, r);
+      ctx.fill();
+    }
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = '#FFD54A';
+    ctx.lineWidth = 4;
+    const dw = g.width * 0.6;
+    const dh = Math.min(44, g.baseH * 0.55);
+    roundRectPath(ctx, cx - dw / 2 - 4, g.baseTop + (g.baseH - dh) / 2 - 4, dw + 8, dh + 8, 10);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private pieceCenter(pc: Pt[]): Pt {
@@ -545,6 +669,16 @@ export class Cutter {
     ctx.fillText(text, cx, this.boardRect.y + 25);
     ctx.restore();
   }
+}
+
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rr = i % 2 ? r * 0.38 : r;
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
 }
 
 function distToSegment(p: Pt, a: Pt, b: Pt): number {

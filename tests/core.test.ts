@@ -245,7 +245,7 @@ describe('shop progress', () => {
     const old = { v: 1, seed: 'x', day: 3, money: 42, owned: ['fruit'], ratings: [100], started: true,
       served: [{ ingredient: 'Steak', emoji: '🥩', paid: 6, tip: 3, satisfaction: 100, grade: 'perfect' }] };
     const s = migrate(old)!;
-    expect(s.v).toBe(3);
+    expect(s.v).toBe(4);
     expect(s.money).toBe(42);
     expect(s.served[0].items).toHaveLength(1);
     expect(s.served[0].paid).toBe(6);
@@ -365,7 +365,7 @@ describe('weeks, patience and reviews', () => {
     const v2 = { v: 2, seed: 'x', day: 5, money: 120, owned: ['dog'], ratings: [80], started: true,
       served: [{ items: [], paid: 4, tip: 2, start: 50, satisfaction: 75 }] };
     const s = migrate(v2)!;
-    expect(s.v).toBe(3);
+    expect(s.v).toBe(4);
     expect(s.day).toBe(5);
     expect(s.money).toBe(120);
     expect(s.owned).toEqual(['cat']); // the old shop dog is now the kitten
@@ -426,5 +426,104 @@ describe('languages', () => {
     expect(walkOutLine('x', 1, 20)).toMatch(hangul);
     expect(t('hud.day', { w: 2, d: 9 })).toBe('2주차 · 9일차');
     setLang(before);
+  });
+});
+
+describe('precision, speed, sharpening, rank and harder orders', () => {
+  const firstItem = (s: GameState) => {
+    const v = todaysVisits(s)[0];
+    return { v, item: v.items[0] };
+  };
+
+  it('measures accuracy against the whole piece', async () => {
+    const { accuracyOf } = await import('../src/game');
+    expect(accuracyOf({ errorGrams: 0, total: 200, wrongItem: false })).toBe(100);
+    expect(accuracyOf({ errorGrams: 3, total: 200, wrongItem: false })).toBe(98.5);
+    expect(accuracyOf({ errorGrams: 3, total: 200, wrongItem: true })).toBe(0);
+  });
+
+  it('keeps lifetime records: cuts, perfects, streaks, earnings and a day log', async () => {
+    const { averageAccuracy } = await import('../src/game');
+    const s = newGame('stats');
+    for (const v of todaysVisits(s)) {
+      const items = v.items.map((it) => scoreItem(s, it, it.def, it.total, it.target, v.happiness, v.critic));
+      serve(s, items, v);
+    }
+    const cuts = todaysVisits(s).reduce((n, v) => n + v.items.length, 0);
+    expect(s.stats.cuts).toBe(cuts);
+    expect(s.stats.perfects).toBe(cuts);
+    expect(s.stats.bestStreak).toBe(cuts);
+    expect(averageAccuracy(s.stats)).toBe(100);
+    expect(s.stats.earned).toBe(s.money);
+    const money = s.money;
+    nextDay(s);
+    expect(s.stats.bestDay).toBe(money);
+    expect(s.stats.days).toEqual([{ day: 1, earned: money, acc: 100 }]);
+    walkOut(s, [], todaysVisits(s)[0]);
+    expect(s.stats.walkouts).toBe(1);
+    expect(s.stats.streak).toBe(0);
+  });
+
+  it('pays a quick-service bonus only with patience to spare', () => {
+    const fast = newGame('speed');
+    const slow = newGame('speed');
+    const { v, item } = firstItem(fast);
+    const it = scoreItem(fast, item, item.def, item.total, item.target, v.happiness);
+    expect(serve(fast, [it], v, 0.8).speed).toBe(2);
+    expect(serve(slow, [it], v, 0.3).speed).toBe(0);
+    expect(fast.money - slow.money).toBe(2);
+  });
+
+  it('sharpening is repeatable, costs more each time and widens the perfect window', async () => {
+    const { sharpen, sharpenPrice, SHARPEN_PRICES } = await import('../src/game');
+    const s = newGame('sharp');
+    s.money = 10_000;
+    for (const price of SHARPEN_PRICES) {
+      expect(sharpenPrice(s)).toBe(price);
+      expect(sharpen(s)).toBe(true);
+    }
+    expect(sharpen(s)).toBe(false);
+    expect(s.money).toBe(10_000 - SHARPEN_PRICES.reduce((a, b) => a + b, 0));
+    expect(gradeFor(1.3, 1)).toBe('great');
+    expect(gradeFor(1.3, 1, 0.5)).toBe('perfect');
+  });
+
+  it('ranks the shop by lifetime earnings', async () => {
+    const { rankFor } = await import('../src/game');
+    expect(rankFor(0)).toEqual({ rank: 0, next: 300 });
+    expect(rankFor(900).rank).toBe(2);
+    expect(rankFor(99_999)).toEqual({ rank: 5, next: null });
+  });
+
+  it('asks for thirds and quarters only in later weeks', () => {
+    const fractions = (day: number) => {
+      const s = newGame('frac');
+      s.day = day;
+      s.owned = UPGRADES.map((u) => u.id);
+      const seen = new Set<number>();
+      for (let d = 0; d < 7; d++, s.day++) for (const v of todaysVisits(s)) for (const it of v.items) {
+        seen.add(it.fraction);
+        if (it.fraction) expect(Math.abs(it.target - it.total / it.fraction)).toBeLessThanOrEqual(0.5);
+      }
+      return seen;
+    };
+    const w1 = fractions(1);
+    expect(w1.has(3) || w1.has(4)).toBe(false);
+    expect(fractions(8).has(3)).toBe(true);
+    expect(fractions(15).has(4)).toBe(true);
+  });
+
+  it('upgrades a v3 save with records from today', () => {
+    const s = newGame('v3');
+    const { v, item } = firstItem(s);
+    serve(s, [scoreItem(s, item, item.def, item.total, item.target, v.happiness)], v);
+    const old = { ...s, v: 3 } as Record<string, unknown>;
+    delete old.stats;
+    delete old.sharpen;
+    const m = migrate(JSON.parse(JSON.stringify(old)))!;
+    expect(m.v).toBe(4);
+    expect(m.sharpen).toBe(0);
+    expect(m.stats.customers).toBe(1);
+    expect(m.stats.cuts).toBe(1);
   });
 });

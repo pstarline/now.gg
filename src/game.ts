@@ -6,6 +6,7 @@ import { makeItem, type OrderItem } from './order';
 import { createRng } from './rng';
 import { gradeFor, type Grade } from './scoring';
 
+
 // ---------- upgrades ----------
 
 export interface Upgrade {
@@ -91,14 +92,48 @@ export interface Served {
   tip: number;
   bonus: number; // combo bonus for perfect cuts in a row
   combo: number; // combo count reached during this order
+  speed?: number; // quick-service bonus (perfect and great cuts served with patience to spare)
   start: number; // happiness when they walked in (0..100)
   satisfaction: number; // happiness when they left (0..100)
   walkedOut: boolean;
   critic: boolean;
 }
 
+/** Lifetime records: kept across days and weeks, shown on the records screen. */
+export interface Stats {
+  cuts: number; // pieces weighed for the right ingredient
+  accSum: number; // sum of their accuracy (%), for the average
+  perfects: number;
+  streak: number; // perfect cuts in a row right now
+  bestStreak: number;
+  bestAcc: number; // closest single cut (%)
+  customers: number;
+  walkouts: number;
+  earned: number; // all money ever taken in
+  bestDay: number; // most money in one day
+  days: { day: number; earned: number; acc: number }[]; // recent days, newest last
+  dayCuts: number; // today's cuts and accuracy (for the day log)
+  dayAcc: number;
+}
+
+export const newStats = (): Stats => ({
+  cuts: 0,
+  accSum: 0,
+  perfects: 0,
+  streak: 0,
+  bestStreak: 0,
+  bestAcc: 0,
+  customers: 0,
+  walkouts: 0,
+  earned: 0,
+  bestDay: 0,
+  days: [],
+  dayCuts: 0,
+  dayAcc: 0,
+});
+
 export interface GameState {
-  v: 3;
+  v: 4;
   seed: string; // makes every save's customers different but stable across reloads
   day: number;
   money: number;
@@ -109,10 +144,12 @@ export interface GameState {
   weekStars: number[]; // stars from every past weekly review
   over: { week: number; stars: number } | null; // the shop closed after a bad review
   started: boolean; // today's shop is open
+  sharpen: number; // knife sharpening level, 0..SHARPEN_PRICES.length
+  stats: Stats;
 }
 
 export const newGame = (seed = `${Date.now()}-${Math.random()}`): GameState => ({
-  v: 3,
+  v: 4,
   seed,
   day: 1,
   money: 0,
@@ -123,6 +160,8 @@ export const newGame = (seed = `${Date.now()}-${Math.random()}`): GameState => (
   weekStars: [],
   over: null,
   started: false,
+  sharpen: 0,
+  stats: newStats(),
 });
 
 /** Bring an older save up to date. */
@@ -131,7 +170,8 @@ export function migrate(raw: unknown): GameState | null {
   if (!s || typeof s !== 'object') return null;
   // the shop dog became a kitten: keep the purchase
   if (Array.isArray(s.owned)) s.owned = (s.owned as string[]).map((id) => (id === 'dog' ? 'cat' : id));
-  if (s.v === 3) return s as unknown as GameState;
+  if (s.v === 4) return s as unknown as GameState;
+  if (s.v === 3) return upgradeV3(s as unknown as Omit<GameState, 'v' | 'sharpen' | 'stats'>);
   if (s.v !== 1 && s.v !== 2) return null;
   const served = (s.served ?? []).map((r): Served => {
     const old = r as Partial<Served> & Partial<ServedItem> & { satisfaction?: number };
@@ -149,8 +189,7 @@ export function migrate(raw: unknown): GameState | null {
       critic: false,
     };
   });
-  return {
-    v: 3,
+  return upgradeV3({
     seed: String(s.seed ?? 'migrated'),
     day: Number(s.day ?? 1),
     money: Number(s.money ?? 0),
@@ -161,7 +200,19 @@ export function migrate(raw: unknown): GameState | null {
     weekStars: [],
     over: null,
     started: Boolean(s.started),
-  };
+  });
+}
+
+/** v3 -> v4: knife sharpening and lifetime records (seeded from today's customers). */
+function upgradeV3(s: Omit<GameState, 'v' | 'sharpen' | 'stats'>): GameState {
+  const stats = newStats();
+  for (const r of s.served) {
+    stats.customers++;
+    if (r.walkedOut) stats.walkouts++;
+    stats.earned += r.paid + r.tip + r.bonus;
+    for (const it of r.items) countCut(stats, it);
+  }
+  return { ...s, v: 4, sharpen: 0, stats };
 }
 
 export const owns = (s: GameState, id: string) => s.owned.includes(id);
@@ -183,6 +234,34 @@ export function buy(s: GameState, id: string): boolean {
   s.money -= u.price;
   s.owned.push(id);
   return true;
+}
+
+// ---------- knife sharpening (repeatable money sink) ----------
+
+export const SHARPEN_PRICES = [40, 70, 110, 160, 220];
+/** Each level widens the "perfect" window by this many percentage points of the whole. */
+export const SHARPEN_STEP = 0.06;
+
+export const sharpenPrice = (s: GameState): number | null => SHARPEN_PRICES[s.sharpen] ?? null;
+
+export function sharpen(s: GameState): boolean {
+  const price = sharpenPrice(s);
+  if (price === null || s.money < price) return false;
+  s.money -= price;
+  s.sharpen += 1;
+  return true;
+}
+
+// ---------- shop rank (from lifetime earnings) ----------
+
+export const RANKS = [0, 300, 800, 1600, 3000, 5000];
+
+export function rankFor(earned: number): { rank: number; next: number | null } {
+  let rank = 0;
+  RANKS.forEach((limit, i) => {
+    if (earned >= limit) rank = i;
+  });
+  return { rank, next: RANKS[rank + 1] ?? null };
 }
 
 // ---------- today's customers ----------
@@ -207,6 +286,14 @@ function ratiosFor(day: number): { half: number; ratios: number[] } {
   if (day <= 2) return { half: 0.6, ratios: [0.3, 0.4] };
   if (day <= 5) return { half: 0.35, ratios: [0.2, 0.25, 0.3, 0.35, 0.4] };
   return { half: 0.2, ratios: [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4] };
+}
+
+/** Some "halves" become thirds (from week 2) or quarters (from week 3). Own rng: the rest of the day stays the same. */
+function fractionFor(week: number, rng: { next: () => number }): 2 | 3 | 4 {
+  const roll = rng.next();
+  if (week >= 3 && roll < 0.25) return 4;
+  if (week >= 2 && roll < 0.55) return 3;
+  return 2;
 }
 
 /** How many things a customer asks for: multi-item orders are common, and get bigger each week. */
@@ -294,7 +381,8 @@ export function todaysVisits(s: GameState): Visit[] {
       }
       chosen.add(def.id);
       const ratio = rng.next() < half ? 0.5 : rng.pick(ratios);
-      items.push(makeItem(def, `${seed}:${i}:${k}`, ratio, rng));
+      const fraction = ratio === 0.5 ? fractionFor(week, createRng(`${seed}:${i}:${k}:frac`)) : 0;
+      items.push(makeItem(def, `${seed}:${i}:${k}`, ratio, rng, fraction));
     }
     lastFirst = items[0].def.id;
     const critic = i === criticAt;
@@ -325,6 +413,13 @@ export function priceFor(s: GameState, def: IngredientDef): number {
   return base + (premium ? 4 : 0) + (owns(s, 'art') ? 1 : 0);
 }
 
+/** How close a cut was, as a percentage (100 = exact). Measured against the whole, like the grades. */
+export function accuracyOf(it: Pick<ServedItem, 'errorGrams' | 'total' | 'wrongItem'>): number {
+  if (it.wrongItem) return 0;
+  const acc = Math.round((100 - (it.errorGrams / it.total) * 100) * 10) / 10;
+  return Number.isFinite(acc) ? Math.max(0, acc) : 0; // very old saves may lack the weights
+}
+
 const TIP_SHARE: Record<Grade, number> = { perfect: 0.5, great: 0.25, ok: 0, miss: 0 };
 const PAY_SHARE: Record<Grade, number> = { perfect: 1, great: 1, ok: 0.5, miss: 0 };
 const HAPPINESS_DELTA: Record<Grade, number> = { perfect: 25, great: 10, ok: -12, miss: -30 };
@@ -342,7 +437,7 @@ export function scoreItem(
 ): ServedItem {
   const wrongItem = givenDef.id !== item.def.id;
   const errorGrams = Math.abs(grams - item.target);
-  const grade: Grade = wrongItem ? 'miss' : gradeFor((errorGrams / item.total) * 100, leniencyFor(happiness, critic));
+  const grade: Grade = wrongItem ? 'miss' : gradeFor((errorGrams / item.total) * 100, leniencyFor(happiness, critic), (s.sharpen ?? 0) * SHARPEN_STEP);
   const price = priceFor(s, item.def);
   const paid = wrongItem ? 0 : Math.ceil(price * PAY_SHARE[grade]);
   const tip = Math.round(price * TIP_SHARE[grade] * tipMultiplierFor(happiness, critic) * (owns(s, 'tipjar') ? 1.25 : 1));
@@ -368,16 +463,53 @@ export function scoreItem(
 /** Combo bonus: from the 2nd perfect cut in a row, +$1 per step, up to +$5 per cut. */
 export const comboBonus = (combo: number): number => (combo >= 2 ? Math.min(combo, 5) : 0);
 
+function countCut(st: Stats, it: ServedItem): void {
+  if (it.wrongItem) {
+    st.streak = 0;
+    return;
+  }
+  const acc = accuracyOf(it);
+  st.cuts++;
+  st.accSum += acc;
+  st.dayCuts++;
+  st.dayAcc += acc;
+  st.bestAcc = Math.max(st.bestAcc, acc);
+  if (it.grade === 'perfect') {
+    st.perfects++;
+    st.streak++;
+    st.bestStreak = Math.max(st.bestStreak, st.streak);
+  } else st.streak = 0;
+}
+
+export const averageAccuracy = (st: Stats): number | null => (st.cuts ? Math.round((st.accSum / st.cuts) * 10) / 10 : null);
+
+export const takings = (r: Served): number => r.paid + r.tip + r.bonus + (r.speed ?? 0);
+
 function record(s: GameState, result: Served): Served {
   s.served.push(result);
-  s.money += result.paid + result.tip + result.bonus;
+  s.money += takings(result);
+  const st = (s.stats ??= newStats());
+  st.customers++;
+  st.earned += takings(result);
+  if (result.walkedOut) {
+    st.walkouts++;
+    st.streak = 0;
+  } else for (const it of result.items) countCut(st, it);
   const weight = result.critic ? 2 : 1;
   for (let i = 0; i < weight; i++) s.weekMoods.push(result.satisfaction);
   return result;
 }
 
+/** Served with at least this share of the customer's patience left: quick-service bonus. */
+export const SPEED_SHARE = 0.6;
+const SPEED_PAY: Record<Grade, number> = { perfect: 2, great: 1, ok: 0, miss: 0 };
+
+/** Quick-service bonus for an order served with `patienceLeft` (0..1) of the patience still to spare. */
+export const speedBonus = (items: ServedItem[], patienceLeft: number): number =>
+  patienceLeft >= SPEED_SHARE ? items.reduce((sum, it) => sum + (it.wrongItem ? 0 : SPEED_PAY[it.grade]), 0) : 0;
+
 /** Hand the customer everything: they pay for each item and leave happier or grumpier. */
-export function serve(s: GameState, items: ServedItem[], visit: Pick<Visit, 'happiness' | 'critic'>): Served {
+export function serve(s: GameState, items: ServedItem[], visit: Pick<Visit, 'happiness' | 'critic'>, patienceLeft = 0): Served {
   let bonus = 0;
   let best = 0;
   for (const it of items) {
@@ -389,7 +521,8 @@ export function serve(s: GameState, items: ServedItem[], visit: Pick<Visit, 'hap
   const tip = items.reduce((sum, r) => sum + r.tip, 0);
   const delta = items.reduce((sum, r) => sum + r.delta, 0) / Math.max(1, items.length);
   const satisfaction = Math.round(Math.max(0, Math.min(100, visit.happiness + delta)));
-  return record(s, { items, paid, tip, bonus, combo: best, start: visit.happiness, satisfaction, walkedOut: false, critic: visit.critic });
+  const speed = speedBonus(items, patienceLeft);
+  return record(s, { items, paid, tip, bonus, combo: best, speed, start: visit.happiness, satisfaction, walkedOut: false, critic: visit.critic });
 }
 
 /** The customer ran out of patience: nothing is paid and they leave fuming. */
@@ -458,9 +591,19 @@ export function reviewWeek(s: GameState): Review {
 
 export const dayDone = (s: GameState): boolean => s.served.length >= customersToday(s);
 
-export const earnedToday = (s: GameState): number => s.served.reduce((sum, r) => sum + r.paid + r.tip + r.bonus, 0);
+export const earnedToday = (s: GameState): number => s.served.reduce((sum, r) => sum + takings(r), 0);
+
+/** Days kept in the records' day log. */
+const DAY_LOG = 28;
 
 export function nextDay(s: GameState): void {
+  const st = (s.stats ??= newStats());
+  const earned = earnedToday(s);
+  st.bestDay = Math.max(st.bestDay, earned);
+  st.days.push({ day: s.day, earned, acc: st.dayCuts ? Math.round((st.dayAcc / st.dayCuts) * 10) / 10 : 0 });
+  if (st.days.length > DAY_LOG) st.days.splice(0, st.days.length - DAY_LOG);
+  st.dayCuts = 0;
+  st.dayAcc = 0;
   s.day += 1;
   s.served = [];
   s.started = false;

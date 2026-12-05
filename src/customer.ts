@@ -202,7 +202,13 @@ const nameOf = (item: OrderItem) => {
 
 const phrase = (item: OrderItem, short = false) => {
   const L = lines();
-  const template = item.isHalf ? (short ? L.shortHalf : L.half) : short ? L.shortPiece : L.piece;
+  const pair: Record<number, [string, string]> = {
+    0: [L.piece, L.shortPiece],
+    2: [L.half, L.shortHalf],
+    3: [L.third, L.shortThird],
+    4: [L.quarter, L.shortQuarter],
+  };
+  const template = pair[item.fraction ?? (item.isHalf ? 2 : 0)][short ? 1 : 0];
   return fillLine(template, { name: nameOf(item), t: item.target });
 };
 
@@ -218,7 +224,8 @@ export function orderLine(items: OrderItem[], seed: string, index: number, happi
   if (temper === 'delighted') return pick(L.delighted);
   if (items.length > 1) return pick(L.multi);
   const item = items[0];
-  return fillLine(rng.pick(item.isHalf ? L.singleHalf : L.singlePiece), { name: nameOf(item), t: item.target });
+  const single: Record<number, string[]> = { 0: L.singlePiece, 2: L.singleHalf, 3: L.singleThird, 4: L.singleQuarter };
+  return fillLine(rng.pick(single[item.fraction ?? (item.isHalf ? 2 : 0)]), { name: nameOf(item), t: item.target });
 }
 
 /** What they say after being served, in their own temper. `wrong` is the ingredient they wanted. */
