@@ -70,6 +70,7 @@ const EN = {
   'review.week': 'Week {w} review',
   'review.text': 'Average customer mood {avg} (★{pass} needs {need}). The shop stays open!',
   'review.harder': 'Week {w} gets harder:',
+  'review.bar': '★4 now needs a mood of {to} (was {from})',
   'review.go': 'Start the new week →',
 
   'ending.eyebrow': 'The shop is closed',
@@ -239,6 +240,7 @@ const KO: Record<Key, string> = {
   'review.week': '{w}주차 리뷰',
   'review.text': '손님 평균 기분 {avg} (별 {pass}개 기준 {need}). 가게를 계속 운영해요!',
   'review.harder': '{w}주차는 더 어려워져요:',
+  'review.bar': '별 4개 기준이 {from}에서 {to}로 올라가요',
   'review.go': '새로운 주 시작 →',
 
   'ending.eyebrow': '가게가 문을 닫았어요',

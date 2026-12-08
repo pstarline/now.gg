@@ -435,6 +435,82 @@ main {
   gap: 8px;
   margin: 6px 0 10px;
 }
+#summary-card .sum-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* the buttons stay pinned to the bottom edge when a card has to scroll on a short screen */
+#summary-card .card-actions,
+#review-card .card-actions {
+  position: sticky;
+  bottom: -20px;
+  margin: 0 -22px -20px;
+  padding: 10px 22px 20px;
+  background: var(--cream);
+  border-radius: 0 0 21px 21px;
+}
+@media (max-width: 480px) {
+  #summary-card .sum-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Open the shop on its own row, the two smaller buttons side by side below it */
+  #home-card .card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #open-btn {
+    grid-column: 1 / -1;
+  }
+}
+/* short landscape phones: tighter cards so the buttons fit without scrolling */
+@media (orientation: landscape) and (max-height: 500px) {
+  .overlay {
+    padding: 12px 22px 20px;
+  }
+  .overlay .card-title {
+    font-size: 24px;
+    margin-bottom: 2px;
+  }
+  #summary-card .sum-grid {
+    margin: 2px 0 6px;
+  }
+  #summary-card .sum-grid b {
+    font-size: 20px;
+  }
+  #summary-card .sum-list {
+    margin-bottom: 4px;
+  }
+  #summary-card .sum-list .avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .review-stars {
+    font-size: 34px;
+    margin: 0 0 2px;
+  }
+  /* the review splits in two: verdict and button on the left, next week's changes on the right */
+  #review-card {
+    width: min(680px, calc(100% - 32px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 20px;
+    align-items: start;
+  }
+  #review-card > * {
+    grid-column: 1;
+  }
+  #review-card .review-next {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: center;
+    margin: 0;
+  }
+  #review-card .card-actions {
+    position: static;
+    margin: 0;
+    padding: 0;
+  }
+}
 .sum-grid b {
   display: block;
   font-family: var(--font-display);
@@ -880,7 +956,8 @@ main {
   margin-bottom: 8px;
 }
 .help-top {
-  height: 38px;
+  /* grows to two lines on narrow phones, where the language switch drops below the title */
+  min-height: 38px;
 }
 .help-top h2 {
   margin: 0 !important;
@@ -1029,8 +1106,13 @@ main {
     overflow-y: hidden;
     padding: 4px 12px 12px;
   }
+  /* the temper note (a critic's "counts double") wraps instead of being cut off */
+  .ticket .gauge.small {
+    min-width: 0;
+  }
   .ticket .gauge-label {
-    max-width: 52vw;
+    white-space: normal;
+    line-height: 1.25;
   }
 }
 
@@ -1142,7 +1224,8 @@ main {
   margin: 4px 0 14px;
 }
 .rec-days i {
-  flex: 1;
+  /* always a 14-day-wide slot, so a short history doesn't stretch into fat bars */
+  flex: 0 0 calc((100% - 13 * 3px) / 14);
   min-height: 2px;
   border-radius: 3px 3px 0 0;
   background: #e2a63a;

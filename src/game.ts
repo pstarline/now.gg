@@ -508,6 +508,9 @@ const SPEED_PAY: Record<Grade, number> = { perfect: 2, great: 1, ok: 0, miss: 0 
 export const speedBonus = (items: ServedItem[], patienceLeft: number): number =>
   patienceLeft >= SPEED_SHARE ? items.reduce((sum, it) => sum + (it.wrongItem ? 0 : SPEED_PAY[it.grade]), 0) : 0;
 
+/** A customer whose whole order was cut perfectly leaves at least this happy. */
+export const PERFECT_MOOD_FLOOR = 65;
+
 /** Hand the customer everything: they pay for each item and leave happier or grumpier. */
 export function serve(s: GameState, items: ServedItem[], visit: Pick<Visit, 'happiness' | 'critic'>, patienceLeft = 0): Served {
   let bonus = 0;
@@ -520,7 +523,9 @@ export function serve(s: GameState, items: ServedItem[], visit: Pick<Visit, 'hap
   const paid = items.reduce((sum, r) => sum + r.paid, 0);
   const tip = items.reduce((sum, r) => sum + r.tip, 0);
   const delta = items.reduce((sum, r) => sum + r.delta, 0) / Math.max(1, items.length);
-  const satisfaction = Math.round(Math.max(0, Math.min(100, visit.happiness + delta)));
+  let satisfaction = Math.round(Math.max(0, Math.min(100, visit.happiness + delta)));
+  // an order cut perfectly wins anyone over, however grumpy they walked in
+  if (items.length && items.every((it) => it.grade === 'perfect' && !it.wrongItem)) satisfaction = Math.max(satisfaction, PERFECT_MOOD_FLOOR);
   const speed = speedBonus(items, patienceLeft);
   return record(s, { items, paid, tip, bonus, combo: best, speed, start: visit.happiness, satisfaction, walkedOut: false, critic: visit.critic });
 }

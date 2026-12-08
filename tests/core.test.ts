@@ -474,6 +474,20 @@ describe('precision, speed, sharpening, rank and harder orders', () => {
     expect(fast.money - slow.money).toBe(2);
   });
 
+  it('a perfectly cut order wins over even a furious customer', async () => {
+    const { PERFECT_MOOD_FLOOR } = await import('../src/game');
+    const s = newGame('floor');
+    const { item } = firstItem(s);
+    const furious = { happiness: 5, critic: false };
+    const perfect = scoreItem(s, item, item.def, item.total, item.target, furious.happiness);
+    expect(perfect.grade).toBe('perfect');
+    expect(serve(s, [perfect], furious).satisfaction).toBe(PERFECT_MOOD_FLOOR);
+    // a happy customer still goes above the floor, and anything less than perfect gets no floor
+    expect(serve(s, [perfect], { happiness: 60, critic: false }).satisfaction).toBe(85);
+    const off = scoreItem(s, item, item.def, item.total, item.target + item.total * 0.5, furious.happiness);
+    expect(serve(s, [perfect, off], furious).satisfaction).toBeLessThan(PERFECT_MOOD_FLOOR);
+  });
+
   it('sharpening is repeatable, costs more each time and widens the perfect window', async () => {
     const { sharpen, sharpenPrice, SHARPEN_PRICES } = await import('../src/game');
     const s = newGame('sharp');

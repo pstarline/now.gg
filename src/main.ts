@@ -102,8 +102,15 @@ function persist(): void {
 
 // ---------- HUD ----------
 
+/** The records chart waits for this many days: one or two bars say nothing. */
+const MIN_CHART_DAYS = 3;
+
+/** While a weekly review is on screen, the day it reviewed (the state has already moved on). */
+let hudReviewDay: number | null = null;
+
 function updateHud(bumpMoney = false): void {
-  $('hud-day').textContent = t('hud.day', { w: weekOf(state.day), d: state.day });
+  const day = hudReviewDay ?? state.day;
+  $('hud-day').textContent = t('hud.day', { w: weekOf(day), d: day });
   $('hud-served').textContent = `👤 ${state.served.length}/${customersToday(state)}`;
   const est = weekStarsSoFar(state);
   const chip = $('hud-rating');
@@ -561,11 +568,16 @@ function showReview(): void {
     $('review-week').textContent = t('review.week', { w: review.week });
     $('review-stars').textContent = stars(review.stars);
     $('review-text').textContent = t('review.text', { avg: Math.round(review.average), pass: PASSING_STARS, need });
-    const next = weekChallenges(weekOf(state.day));
+    const nextWeek = weekOf(state.day);
+    const next: string[] = weekChallenges(nextWeek).map((c) => t(c));
+    const nextNeed = starLimits(nextWeek)[PASSING_STARS - 1];
+    if (nextNeed > need) next.unshift(t('review.bar', { from: need, to: nextNeed }));
     $('review-next').innerHTML = next.length
-      ? `<b>${t('review.harder', { w: weekOf(state.day) })}</b><ul>${next.map((c) => `<li>${t(c)}</li>`).join('')}</ul>`
+      ? `<b>${t('review.harder', { w: nextWeek })}</b><ul>${next.map((c) => `<li>${c}</li>`).join('')}</ul>`
       : '';
     $('review-card').hidden = false;
+    // the HUD keeps showing the week under review until the player starts the next one
+    hudReviewDay = state.day - 1;
     updateHud();
   };
   paint();
@@ -595,7 +607,10 @@ function showEnding(): void {
   updateHud();
 }
 
-$('review-go').addEventListener('click', showHome);
+$('review-go').addEventListener('click', () => {
+  hudReviewDay = null;
+  showHome();
+});
 $('new-shop-btn').addEventListener('click', () => {
   endingShown = false;
   setMusicWanted(true);
@@ -693,7 +708,7 @@ function renderRecords(): void {
         ${row('records.earned', money(st.earned))}
         ${row('records.bestDay', money(Math.max(st.bestDay, earnedToday(state))))}
       </div>
-      ${days.length ? `<div class="rec-label">${t('records.days', { n: days.length })}</div>
+      ${days.length >= MIN_CHART_DAYS ? `<div class="rec-label">${t('records.days', { n: days.length })}</div>
       <div class="rec-days">${days.map((d) => `<i style="height:${Math.round((d.earned / top) * 100)}%" title="${money(d.earned)} · ${pct(d.acc)}%"></i>`).join('')}</div>` : ''}
       ${state.weekStars.length ? `<div class="rec-label">${t('records.weeks')}</div>
       <div class="rec-weeks">${state.weekStars.map((n, i) => `<div>${i + 1} <span>${stars(n)}</span></div>`).join('')}</div>` : ''}`
