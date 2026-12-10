@@ -1106,6 +1106,18 @@ main {
     overflow-y: hidden;
     padding: 4px 12px 12px;
   }
+  /* the closed-shop card spans the width along the bottom; the protesters stay visible above it */
+  .overlay.ending {
+    left: max(16px, env(safe-area-inset-left, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    padding: 12px 18px 16px;
+  }
+  .ending .sum-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   /* the temper note (a critic's "counts double") wraps instead of being cut off */
   .ticket .gauge.small {
     min-width: 0;

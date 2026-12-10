@@ -488,6 +488,36 @@ describe('precision, speed, sharpening, rank and harder orders', () => {
     expect(serve(s, [perfect, off], furious).satisfaction).toBeLessThan(PERFECT_MOOD_FLOOR);
   });
 
+  it('a reload keeps the patience the customer had left', async () => {
+    const { notePatience, patienceToResume } = await import('../src/game');
+    const s = newGame('wait');
+    expect(patienceToResume(s, 50)).toBe(50); // nothing saved: full patience
+    notePatience(s, 12.34);
+    const saved = migrate(JSON.parse(JSON.stringify(s)))!; // survives a save and load
+    expect(patienceToResume(saved, 50)).toBe(12.3);
+    // once that customer is served, the next one starts fresh
+    const { v, item } = firstItem(saved);
+    serve(saved, [scoreItem(saved, item, item.def, item.total, item.target, v.happiness)], v);
+    expect(patienceToResume(saved, 40)).toBe(40);
+    // and a note from another day never carries over
+    notePatience(saved, 5);
+    nextDay(saved);
+    expect(patienceToResume(saved, 40)).toBe(40);
+  });
+
+  it('a way-off cut gets a complaint about the size, not about the item', () => {
+    const before = getLang();
+    for (const lang of ['en', 'ko'] as const) {
+      setLang(lang);
+      const big = reactionLine('miss', null, 'x', 1, 60, false, 'big');
+      const small = reactionLine('miss', null, 'x', 1, 60, false, 'small');
+      expect(big).toMatch(lang === 'en' ? /much|more/ : /많/);
+      expect(small).toMatch(lang === 'en' ? /little|more/ : /적|더/);
+      for (let i = 0; i < 12; i++) expect(reactionLine('miss', null, `s${i}`, i, 60)).not.toMatch(/not what I ordered|주문한 게 아닌/);
+    }
+    setLang(before);
+  });
+
   it('sharpening is repeatable, costs more each time and widens the perfect window', async () => {
     const { sharpen, sharpenPrice, SHARPEN_PRICES } = await import('../src/game');
     const s = newGame('sharp');

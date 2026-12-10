@@ -146,6 +146,8 @@ export interface GameState {
   started: boolean; // today's shop is open
   sharpen: number; // knife sharpening level, 0..SHARPEN_PRICES.length
   stats: Stats;
+  /** the customer being cooked for and their patience left, so a reload can't refill it */
+  waiting?: { day: number; customer: number; left: number } | null;
 }
 
 export const newGame = (seed = `${Date.now()}-${Math.random()}`): GameState => ({
@@ -485,7 +487,20 @@ export const averageAccuracy = (st: Stats): number | null => (st.cuts ? Math.rou
 
 export const takings = (r: Served): number => r.paid + r.tip + r.bonus + (r.speed ?? 0);
 
+/** Patience to start the kitchen with: what was left before a reload, else the customer's full patience. */
+export function patienceToResume(s: GameState, full: number): number {
+  const w = s.waiting;
+  if (!w || w.day !== s.day || w.customer !== s.served.length) return full;
+  return Math.min(full, Math.max(0, w.left));
+}
+
+/** Remember how much patience the current customer has left. */
+export function notePatience(s: GameState, left: number): void {
+  s.waiting = { day: s.day, customer: s.served.length, left: Math.round(left * 10) / 10 };
+}
+
 function record(s: GameState, result: Served): Served {
+  s.waiting = null;
   s.served.push(result);
   s.money += takings(result);
   const st = (s.stats ??= newStats());
@@ -612,4 +627,5 @@ export function nextDay(s: GameState): void {
   s.day += 1;
   s.served = [];
   s.started = false;
+  s.waiting = null;
 }

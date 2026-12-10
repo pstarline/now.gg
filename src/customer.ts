@@ -236,6 +236,8 @@ export function reactionLine(
   index: number,
   start = 60,
   critic = false,
+  /** for a way-off cut of the right item: was the piece too big or too small? */
+  size: 'big' | 'small' | null = null,
 ): string {
   const rng = createRng(`${seed}:reaction:${index}`);
   const L = lines();
@@ -246,6 +248,8 @@ export function reactionLine(
     return fillLine(rng.pick(temper === 'grumpy' || temper === 'furious' ? L.wrongAngry : L.wrong), { name });
   }
   const table = critic ? 'critic' : temper === 'furious' ? 'furious' : temper === 'grumpy' ? 'grumpy' : temper === 'delighted' ? 'sweet' : 'normal';
+  // an easygoing customer says what was wrong, so a beginner knows which way to fix the next cut
+  if (grade === 'miss' && size && table === 'normal') return rng.pick(size === 'big' ? L.missBig : L.missSmall);
   return rng.pick(L.react[table][grade]);
 }
 

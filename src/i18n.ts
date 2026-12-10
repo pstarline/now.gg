@@ -460,6 +460,9 @@ interface LineSet {
   walkoutPolite: string[];
   wrongAngry: string[];
   wrong: string[];
+  /** a way-off cut of the right item, said by easygoing customers: too much / too little */
+  missBig: string[];
+  missSmall: string[];
   react: Record<'normal' | 'grumpy' | 'furious' | 'sweet' | 'critic', Record<Grade4, string[]>>;
   signs: string[];
 }
@@ -487,12 +490,14 @@ const LINES: Record<Lang, LineSet> = {
     walkoutPolite: ["Sorry, I can't wait any longer.", "I'll come back another time...", 'I have to go, sorry!'],
     wrongAngry: ["That's not {name}. Wow.", 'I said {name}!'],
     wrong: ["That's not {name}!", 'Um, I asked for {name}...'],
+    missBig: ["That's way too much!", "Whoa, that's a lot more than I asked for."],
+    missSmall: ["That's way too little...", 'That\'s it? I asked for more.'],
     react: {
       normal: {
         perfect: ['Perfect! Exactly what I asked for.', 'Wow, spot on!', 'You have a great eye!'],
         great: ['Great, thank you!', 'Nice, that looks right.', 'Thanks, chef!'],
         ok: ['Close enough, I guess.', 'Hmm, a little off.', 'Not quite, but okay.'],
-        miss: ["That's not what I ordered...", 'Are you sure about that?', 'Way off, chef!'],
+        miss: ["The weight's way off...", 'Are you sure about that?', 'Way off, chef!'],
       },
       grumpy: {
         perfect: ['Hmph. Fine. Good.', "...Okay. That's right.", "Huh. Didn't expect that."],
@@ -543,12 +548,14 @@ const LINES: Record<Lang, LineSet> = {
     walkoutPolite: ['죄송해요, 더는 못 기다리겠어요.', '다음에 다시 올게요…', '가봐야 해서요, 죄송해요!'],
     wrongAngry: ['이거 {name} 아니잖아요. 참나.', '{name} 달라고 했잖아요!'],
     wrong: ['이거 {name} 아니에요!', '저기, {name} 주문했는데요…'],
+    missBig: ['이건 너무 많은데요!', '주문한 것보다 훨씬 많아요.'],
+    missSmall: ['이건 너무 적은데요…', '이게 다예요? 더 달라고 했는데요.'],
     react: {
       normal: {
         perfect: ['완벽해요! 딱 원하던 거예요.', '와, 정확해요!', '눈썰미가 대단하시네요!'],
         great: ['좋아요, 감사합니다!', '오, 딱 맞는 것 같아요.', '고마워요, 셰프님!'],
         ok: ['뭐, 이 정도면 괜찮아요.', '음, 조금 다르네요.', '딱 맞진 않지만 괜찮아요.'],
-        miss: ['이건 주문한 게 아닌데요…', '이거 맞아요?', '많이 다른데요, 셰프님!'],
+        miss: ['무게가 많이 다른데요…', '이거 맞아요?', '많이 다른데요, 셰프님!'],
       },
       grumpy: {
         perfect: ['흥. 됐네요. 좋아요.', '…네. 맞네요.', '어라, 의외네요.'],

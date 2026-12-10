@@ -42,6 +42,8 @@ import {
   unlockedIngredients,
   UPGRADES,
   walkOut,
+  notePatience,
+  patienceToResume,
   weekChallenges,
   weekOf,
   weekStarsSoFar,
@@ -240,10 +242,10 @@ $('to-kitchen').addEventListener('click', showKitchen);
 
 const patience = { left: 0, total: 0, warned: false, timer: 0, last: 0 };
 
-function startPatience(seconds: number): void {
+function startPatience(seconds: number, total = seconds): void {
   stopPatience();
   patience.left = seconds;
-  patience.total = seconds;
+  patience.total = total;
   patience.warned = false;
   patience.last = performance.now();
   patience.timer = window.setInterval(tickPatience, 100);
@@ -255,13 +257,23 @@ function stopPatience(): void {
   patience.timer = 0;
 }
 
+function savePatience(): void {
+  if (!patience.timer) return;
+  notePatience(state, patience.left);
+  saveGame(state);
+}
+window.addEventListener('pagehide', savePatience);
+
 function tickPatience(): void {
   const now = performance.now();
   const dt = (now - patience.last) / 1000;
   patience.last = now;
   // the clock stops while the game is hidden or the help is open
   if (document.hidden || help.open) return;
+  const shown = Math.ceil(patience.left);
   patience.left = Math.max(0, patience.left - dt);
+  // save once a second, so reloading the page doesn't hand the customer fresh patience
+  if (Math.ceil(patience.left) !== shown) savePatience();
   if (!patience.warned && patience.left / patience.total < 0.25) {
     patience.warned = true;
     play('hurry');
@@ -355,7 +367,7 @@ function showKitchen(): void {
   show('kitchen');
   $('ticket').classList.remove('urgent');
   clearBoard();
-  startPatience(visit.patience);
+  startPatience(patienceToResume(state, visit.patience), visit.patience);
   refresh = () => {
     renderTicket();
     renderBins();
@@ -410,7 +422,15 @@ cutter.onWeighed = (grams) => {
   renderTicket();
 };
 
-const REACTION_SFX: Record<Grade, Sfx> = { perfect: 'perfect', great: 'great', ok: 'ok', miss: 'bad' };
+/** Was the worst-cut piece too big or too small? (For the customer's complaint.) */
+function sizeOff(items: ServedItem[]): 'big' | 'small' | null {
+  const cut = items.filter((it) => !it.wrongItem);
+  if (!cut.length) return null;
+  const worst = cut.reduce((a, b) => (b.errorGrams / b.total > a.errorGrams / a.total ? b : a));
+  return worst.grams === worst.target ? null : worst.grams > worst.target ? 'big' : 'small';
+}
+
+const REACTION_SFX: Record<Grade, Sfx> ={ perfect: 'perfect', great: 'great', ok: 'ok', miss: 'bad' };
 
 $('serve-btn').addEventListener('click', () => {
   if (!onBoard || !prepared[onBoard.itemIndex]) return;
@@ -435,7 +455,7 @@ $('serve-btn').addEventListener('click', () => {
   showReaction(
     visit,
     r,
-    () => reactionLine(grade, wrong ? { id: wrong.wanted, name: wrong.ingredient } : null, state.seed + state.day, index, r.start, visit.critic),
+    () => reactionLine(grade, wrong ? { id: wrong.wanted, name: wrong.ingredient } : null, state.seed + state.day, index, r.start, visit.critic, sizeOff(r.items)),
     () => (r.items.length === 1 ? singleResult(r.items[0]) : r.items.map(itemResult).join('')),
   );
 });
